@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+.live-test/
+dist/
+*.dpapi
+*.dpapi.registrations
+*.log
+.env
+.env.*
+!.env.example

@@ -1,0 +1,3904 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="themeColorMeta" name="theme-color" content="#ffffff" />
+  <title>Project Files MCP</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230d9488'/%3E%3Cstop offset='1' stop-color='%23086b61'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='url(%23g)'/%3E%3Cpath d='M9 14.5C9 13.12 10.12 12 11.5 12H16.2C16.73 12 17.24 12.21 17.61 12.59L19.12 14H28.5C29.88 14 31 15.12 31 16.5V25.5C31 26.88 29.88 28 28.5 28H11.5C10.12 28 9 26.88 9 25.5V14.5Z' fill='none' stroke='white' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M15.5 21H24.5M24.5 21L21.5 18M24.5 21L21.5 24' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    /* =========================================================
+       DESIGN TOKENS (Light & Dark Themes — Windows 11 Fluent)
+       ========================================================= */
+    :root {
+      color-scheme: light;
+      --bg-window: #eef4f3;
+      --bg-header: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-subtle: #f5f9f8;
+      --bg-card-hover: #edf5f4;
+      --bg-input: #ffffff;
+      --bg-chip: #e7f0ee;
+      --bg-chip-active: #086b61;
+
+      --border-subtle: #d7e3e1;
+      --border-strong: #bfd0cd;
+
+      --text-primary: #122120;
+      --text-secondary: #4e6361;
+      --text-muted: #768b89;
+      --text-on-accent: #ffffff;
+
+      --accent: #086b61;
+      --accent-hover: #06574f;
+      --accent-bright: #0d9488;
+      --accent-soft: rgba(13, 148, 136, 0.12);
+      --accent-border: rgba(13, 148, 136, 0.32);
+
+      --emerald-bg: rgba(16, 185, 129, 0.13);
+      --emerald-text: #047857;
+      --emerald-dot: #10b981;
+
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-text: #b45309;
+      --amber-border: rgba(245, 158, 11, 0.38);
+      --amber-dot: #f59e0b;
+
+      --red-bg: rgba(239, 68, 68, 0.12);
+      --red-text: #b91c1c;
+      --red-border: rgba(239, 68, 68, 0.3);
+      --red-dot: #ef4444;
+
+      --slate-bg: rgba(100, 116, 139, 0.13);
+      --slate-text: #475569;
+      --slate-dot: #64748b;
+
+      --shadow-card: 0 1px 2px rgba(10, 34, 32, 0.04);
+      --shadow-toast: 0 10px 28px rgba(10, 34, 32, 0.18);
+      --shadow-modal: 0 24px 60px rgba(10, 34, 32, 0.22), 0 4px 16px rgba(10, 34, 32, 0.08);
+
+      --radius-card: 10px;
+      --radius-control: 8px;
+      --radius-pill: 999px;
+
+      --font-ui: 'Segoe UI', Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Consolas', 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg-window: #0f171a;
+      --bg-header: #131e22;
+      --bg-card: #162125;
+      --bg-card-subtle: #1b282d;
+      --bg-card-hover: #1f2f35;
+      --bg-input: #111b1e;
+      --bg-chip: #1e2d32;
+      --bg-chip-active: #0d9488;
+
+      --border-subtle: #24353b;
+      --border-strong: #324951;
+
+      --text-primary: #e6f0ef;
+      --text-secondary: #9ab2b0;
+      --text-muted: #6c8583;
+      --text-on-accent: #ffffff;
+
+      --accent: #0d9488;
+      --accent-hover: #0f766e;
+      --accent-bright: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --accent-border: rgba(45, 212, 191, 0.34);
+
+      --emerald-bg: rgba(16, 185, 129, 0.16);
+      --emerald-text: #34d399;
+      --emerald-dot: #10b981;
+
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --amber-text: #fbbf24;
+      --amber-border: rgba(245, 158, 11, 0.35);
+      --amber-dot: #f59e0b;
+
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --red-text: #f87171;
+      --red-border: rgba(239, 68, 68, 0.34);
+      --red-dot: #f87171;
+
+      --slate-bg: rgba(148, 163, 184, 0.14);
+      --slate-text: #94a3b8;
+      --slate-dot: #64748b;
+
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.5);
+      --shadow-modal: 0 28px 70px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.38);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg-window);
+      color: var(--text-primary);
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
+    }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 999px;
+    }
+
+    /* =========================================================
+       APP SHELL (Fills the native desktop window edge-to-edge)
+       ========================================================= */
+    .app-window {
+      width: 100%;
+      min-height: 100vh;
+      background: var(--bg-window);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: background-color 0.2s ease;
+    }
+
+    /* =========================================================
+       1. TOP HEADER BAR
+       ========================================================= */
+    .app-header {
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0d9488 0%, #086b61 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 3px 10px rgba(8, 107, 97, 0.28);
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .brand-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Status Pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      user-select: none;
+      transition: all 0.2s ease;
+    }
+    .status-pill.running {
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+    }
+    .status-pill.dirty {
+      background: var(--amber-bg);
+      color: var(--amber-text);
+    }
+    .status-pill.stopped {
+      background: var(--slate-bg);
+      color: var(--slate-text);
+    }
+    .status-pill.busy {
+      background: var(--accent-soft);
+      color: var(--accent-bright);
+    }
+    .status-pill.error {
+      background: var(--red-bg);
+      color: var(--red-text);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-pill.running .status-dot {
+      background: var(--emerald-dot);
+      animation: pulse-green 2.2s infinite;
+    }
+    .status-pill.dirty .status-dot {
+      background: var(--amber-dot);
+      animation: pulse-amber 1.8s infinite;
+    }
+    .status-pill.stopped .status-dot {
+      background: var(--slate-dot);
+    }
+    .status-pill.busy .status-dot {
+      background: var(--accent-bright);
+      animation: pulse-teal 0.9s infinite;
+    }
+    .status-pill.error .status-dot {
+      background: var(--red-dot);
+    }
+
+    @keyframes pulse-green {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    @keyframes pulse-amber {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+    @keyframes pulse-teal {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-control);
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--text-on-accent);
+      box-shadow: 0 2px 6px rgba(8, 107, 97, 0.25);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      transform: translateY(-0.5px);
+    }
+    .btn-primary.has-changes {
+      background: linear-gradient(135deg, #0d9488 0%, #086b61 100%);
+      box-shadow: 0 3px 12px rgba(13, 148, 136, 0.38);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn-ghost {
+      color: var(--text-secondary);
+      padding: 6px 9px;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+    }
+
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card-subtle);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .btn-icon:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.24);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .pairing-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber-dot);
+      display: none;
+    }
+    .pairing-dot.visible {
+      display: inline-block;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 22px;
+      background: var(--border-subtle);
+      margin: 0 2px;
+    }
+
+    /* =========================================================
+       2-COLUMN SPLIT BODY
+       ========================================================= */
+    .app-body {
+      display: grid;
+      grid-template-columns: 288px minmax(0, 1fr);
+      gap: 14px;
+      padding: 14px 16px 18px;
+      align-items: start;
+      flex: 1;
+    }
+
+    /* =========================================================
+       2. LEFT SIDEBAR
+       ========================================================= */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .panel-title-sm {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .count-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-chip);
+      color: var(--text-secondary);
+    }
+
+    /* Presets */
+    .preset-form {
+      display: none;
+      gap: 6px;
+      align-items: center;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--accent-border);
+      padding: 6px;
+      border-radius: var(--radius-control);
+    }
+    .preset-form.open {
+      display: flex;
+    }
+
+    .input-sm {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .input-sm:focus {
+      border-color: var(--accent-bright);
+    }
+
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .preset-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card-subtle);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .preset-card.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .preset-info {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preset-indicator {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: transparent;
+      border: 1.5px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+    .preset-card.active .preset-indicator {
+      background: var(--accent-bright);
+      border-color: var(--accent-bright);
+    }
+
+    .preset-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preset-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .preset-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+    }
+    .preset-card.active .preset-count {
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .preset-del {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      opacity: 0;
+      transition: all 0.15s ease;
+    }
+    .preset-card:hover .preset-del,
+    .preset-del:focus {
+      opacity: 1;
+    }
+    .preset-del:hover {
+      background: var(--red-bg);
+      color: var(--red-text);
+    }
+
+    /* Toggles & Bridges */
+    .setting-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .setting-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .setting-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border-strong);
+      border-radius: 999px;
+      transition: 0.2s ease;
+      cursor: pointer;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: 0.2s ease;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .switch input:checked + .slider {
+      background: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px);
+    }
+
+    .bridge-card {
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-control);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bridge-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .mini-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--slate-dot);
+      flex-shrink: 0;
+    }
+    .mini-dot.on {
+      background: var(--emerald-dot);
+    }
+    .mini-dot.warn {
+      background: var(--amber-dot);
+    }
+
+    .bridge-details {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      padding-top: 2px;
+    }
+    .bridge-details.open {
+      display: flex;
+    }
+
+    .mono-input {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .hint-text {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .notify-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .notify-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .notify-field-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .select-sm {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      outline: none;
+      cursor: pointer;
+    }
+    .select-sm:focus {
+      border-color: var(--accent);
+    }
+    .notify-test-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .notify-test-row .btn {
+      flex: 1;
+      justify-content: center;
+    }
+
+    /* Gemini Connection */
+    .funnel-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: var(--radius-control);
+      font-size: 11.5px;
+      font-weight: 600;
+      width: 100%;
+      justify-content: space-between;
+      transition: all 0.15s ease;
+    }
+    .funnel-badge.ok {
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+    }
+    .funnel-badge.warn {
+      background: var(--amber-bg);
+      color: var(--amber-text);
+    }
+    .funnel-badge.unknown {
+      background: var(--slate-bg);
+      color: var(--slate-text);
+    }
+    .funnel-badge:hover {
+      filter: brightness(0.96);
+    }
+
+    .url-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-control);
+      padding: 5px 6px 5px 9px;
+    }
+
+    .url-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      user-select: all;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    /* =========================================================
+       3. MAIN WORKSPACE AREA
+       ========================================================= */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* Inline Add Folder Bar */
+    .add-folder-bar {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius-control);
+      padding: 10px;
+    }
+    .add-folder-bar.open {
+      display: flex;
+    }
+
+    .add-folder-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* Diff Strip */
+    .diff-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: var(--radius-control);
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-text);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .diff-strip.visible {
+      display: flex;
+    }
+
+    .diff-text {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+    }
+
+    .diff-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-xs {
+      padding: 4px 9px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    /* Active Folder Cards */
+    .folder-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .folder-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card-subtle);
+      transition: all 0.15s ease;
+    }
+    .folder-card:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-card-hover);
+    }
+    .folder-card.pending-new {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+    .folder-card.missing {
+      border-color: var(--red-border);
+      background: var(--red-bg);
+    }
+
+    .folder-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .folder-icon-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .folder-card.missing .folder-icon-box {
+      color: var(--red-text);
+      border-color: var(--red-border);
+    }
+
+    .folder-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .folder-name-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .folder-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .folder-path {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1.5px 7px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+    .tag-live {
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+    }
+    .tag-new {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .tag-missing {
+      background: var(--red-bg);
+      color: var(--red-text);
+    }
+    .tag-subtle {
+      background: var(--bg-chip);
+      color: var(--text-secondary);
+    }
+
+    .folder-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-action {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .icon-action:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+    .icon-action.danger:hover {
+      background: var(--red-bg);
+      color: var(--red-text);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 18px 12px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-control);
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    /* History Section */
+    .history-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-control);
+      padding: 6px 10px 6px 30px;
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .search-input:focus {
+      border-color: var(--accent-bright);
+    }
+
+    .filter-chips {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .chip {
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--bg-chip);
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .chip:hover {
+      color: var(--text-primary);
+    }
+    .chip.active {
+      background: var(--bg-chip-active);
+      color: var(--text-on-accent);
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: calc(100vh - 370px);
+      min-height: 170px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .history-item:hover {
+      background: var(--bg-card-subtle);
+      border-color: var(--border-subtle);
+    }
+    .history-item.missing {
+      opacity: 0.88;
+    }
+
+    .history-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .check-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-input);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: transparent;
+      transition: all 0.15s ease;
+    }
+    .check-btn:hover:not(:disabled) {
+      border-color: var(--accent-bright);
+    }
+    .check-btn.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .check-btn:disabled {
+      border-color: var(--red-border);
+      background: var(--red-bg);
+      color: var(--red-text);
+      opacity: 0.75;
+    }
+
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      opacity: 0.8;
+      transition: opacity 0.15s ease;
+    }
+    .history-item:hover .history-actions {
+      opacity: 1;
+    }
+
+    .only-btn {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-chip);
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .only-btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* =========================================================
+       MODAL (Pairing Code)
+       ========================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 18, 18, 0.48);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 430px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      box-shadow: var(--shadow-modal);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: modal-in 0.18s ease;
+    }
+
+    @keyframes modal-in {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .code-display {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-align: center;
+      padding: 14px 12px;
+      border-radius: 10px;
+      background: var(--bg-card-subtle);
+      border: 1px dashed var(--accent-border);
+      color: var(--accent);
+      user-select: all;
+      word-break: break-all;
+    }
+    .code-display.paired {
+      color: var(--emerald-text);
+      background: var(--emerald-bg);
+      border-style: solid;
+      border-color: transparent;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      letter-spacing: 0;
+    }
+    .code-display.empty {
+      color: var(--text-muted);
+      border-color: var(--border-strong);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      letter-spacing: 0;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* =========================================================
+       TOAST NOTIFICATIONS
+       ========================================================= */
+    .toast-container {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 120;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--text-primary);
+      color: var(--bg-card);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: var(--shadow-toast);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: toast-in 0.2s ease;
+      max-width: 380px;
+    }
+    .toast.error {
+      background: #991b1b;
+      color: #ffffff;
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+
+    .workspace-tabs { display: flex; align-items: center; gap: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding: 5px; box-shadow: var(--shadow-card); }
+    .ws-tab { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border: none; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .ws-tab:hover { background: var(--bg-card-subtle); color: var(--text-primary); }
+    .ws-tab.active { background: var(--accent-soft); color: var(--accent-bright); }
+    .ws-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; background: var(--bg-chip); color: var(--text-secondary); }
+    .ws-tab.active .ws-tab-badge { background: var(--accent); color: var(--text-on-accent); }
+    .ws-tab-badge.has-new { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .ws-tab-badge.is-ok { background: var(--emerald-bg); color: var(--emerald-text); border: 1px solid var(--emerald-border); }
+    .ws-tab-badge.is-err { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+    .ws-tab-badge.is-running { background: var(--accent-soft); color: var(--accent-bright); }
+    .ws-tab-badge.is-warn { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .logs-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .logs-controls-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .log-feed { display: flex; flex-direction: column; gap: 6px; max-height: 540px; overflow-y: auto; padding-right: 2px; }
+    .log-item { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-card-subtle); }
+    .log-item:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+    .log-item.status-error { border-color: var(--red-border); }
+    .log-item-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: none; background: transparent; text-align: left; cursor: pointer; }
+    .log-time { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+    .log-cat { display: inline-flex; align-items: center; justify-content: center; min-width: 88px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2.5px 8px; border-radius: var(--radius-pill); white-space: nowrap; background: var(--bg-chip); color: var(--text-secondary); }
+    .log-cat.cat-read { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
+    [data-theme="dark"] .log-cat.cat-read { color: #93c5fd; }
+    .log-cat.cat-browse { background: var(--accent-soft); color: var(--accent-bright); }
+    .log-cat.cat-search { background: rgba(168, 85, 247, 0.14); color: #7e22ce; }
+    [data-theme="dark"] .log-cat.cat-search { color: #d8b4fe; }
+    .log-cat.cat-write { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .log-cat.cat-preview { background: var(--amber-bg); color: var(--amber-text); border: 1px dashed var(--amber-border); }
+    .log-cat.cat-code { background: rgba(99, 102, 241, 0.14); color: #4f46e5; }
+    [data-theme="dark"] .log-cat.cat-code { color: #a5b4fc; }
+    .log-cat.cat-check { background: rgba(99, 102, 241, 0.14); color: #4f46e5; }
+    [data-theme="dark"] .log-cat.cat-check { color: #a5b4fc; }
+    .log-cat.cat-unity { background: var(--emerald-bg); color: var(--emerald-text); }
+    .log-cat.cat-diag { background: var(--slate-bg); color: var(--slate-text); }
+    .log-cat.cat-logs { background: var(--bg-chip); color: var(--text-muted); }
+    .log-cat.cat-notify { background: var(--emerald-bg); color: var(--emerald-text); border: 1px solid var(--emerald-border); }
+    .log-main-line { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
+    .log-tool { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
+    .log-summary { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .log-act-main { color: var(--text-primary); font-weight: 600; }
+    .log-act-sub { color: var(--text-muted); font-weight: 400; }
+    .log-meta-badge.badge-subact { background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border-subtle); font-family: var(--font-ui); font-size: 10px; }
+    .log-status { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: var(--radius-pill); white-space: nowrap; }
+    .log-status.st-ok { background: var(--emerald-bg); color: var(--emerald-text); }
+    .log-status.st-dry_run { background: var(--amber-bg); color: var(--amber-text); }
+    .log-status.st-error { background: var(--red-bg); color: var(--red-text); }
+    .log-dur { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+    .log-details { display: none; padding: 0 11px 10px 11px; border-top: 1px solid var(--border-subtle); background: var(--bg-card); border-bottom-left-radius: var(--radius-control); border-bottom-right-radius: var(--radius-control); }
+    .log-item.expanded .log-details { display: flex; flex-direction: column; gap: 8px; padding-top: 9px; }
+    .log-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .log-block-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .log-pre { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.45; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 7px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow-y: auto; color: var(--text-primary); }
+    .log-pre.err-box { border-color: var(--red-border); background: var(--red-bg); color: var(--red-text); }
+    .log-empty { padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 12.5px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-control); }
+    .log-meta-badge { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; padding: 1.5px 6px; border-radius: var(--radius-pill); white-space: nowrap; flex-shrink: 0; }
+    .log-meta-badge.badge-project { background: var(--bg-chip); color: var(--text-secondary); font-family: var(--font-ui); }
+    .log-meta-badge.badge-retry { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .log-meta-badge.badge-errcode { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+    .log-meta-badge.badge-trunc { background: var(--amber-bg); color: var(--amber-text); }
+    .log-tel-card { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 7px; }
+    .log-tel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .log-tel-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-family: var(--font-mono); }
+    .log-tel-chip strong { color: var(--text-primary); font-weight: 600; }
+    .log-tel-chip.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
+    .log-tel-chip.err { background: var(--red-bg); border-color: var(--red-border); color: var(--red-text); }
+    .log-timing-bar { display: flex; height: 6px; width: 100%; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-chip); }
+    .log-timing-seg { height: 100%; min-width: 2px; }
+    .log-timing-seg.t-fs { background: var(--accent-bright); }
+    .log-timing-seg.t-unity { background: var(--emerald-dot); }
+    .log-timing-seg.t-diag { background: var(--amber-dot); }
+    .log-timing-seg.t-sandbox { background: #6366f1; }
+    .log-timing-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .log-timing-dot.t-fs { background: var(--accent-bright); }
+    .log-timing-dot.t-unity { background: var(--emerald-dot); }
+    .log-timing-dot.t-diag { background: var(--amber-dot); }
+    .log-timing-dot.t-sandbox { background: #6366f1; }
+    .log-ops-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .log-op-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+    .log-op-pill .op-cnt { color: var(--text-muted); }
+    .log-op-pill .op-ms { color: var(--accent-bright); font-weight: 600; }
+    .tel-summary-bar { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+    .tel-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .tel-summary-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .tel-summary-source { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--bg-chip); color: var(--text-secondary); }
+    .tel-range-chips { display: inline-flex; align-items: center; gap: 4px; }
+    .tel-range-btn { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-pill); cursor: pointer; }
+    .tel-range-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+    .tel-range-btn.active { background: var(--bg-chip-active); border-color: var(--bg-chip-active); color: var(--text-on-accent); }
+    .tel-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    @media (max-width: 760px) { .tel-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .tel-kpi-card { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 7px; min-width: 0; }
+    .tel-kpi-card.is-warn { border-color: var(--amber-border); }
+    .tel-kpi-card.is-err { border-color: var(--red-border); }
+    .tel-kpi-label { font-size: 10.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-kpi-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-kpi-val.is-good { color: var(--emerald-text); }
+    .tel-kpi-val.is-warn { color: var(--amber-text); }
+    .tel-kpi-val.is-err { color: var(--red-text); }
+    .tel-kpi-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-summary-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .tel-foot-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-right: 2px; }
+    .tel-click-chip { cursor: pointer; transition: border-color 0.12s ease, transform 0.1s ease; }
+    .tel-click-chip:hover { border-color: var(--accent-border); transform: translateY(-1px); }
+    /* Tests View */
+    .test-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--radius-control); border: 1px solid var(--border-subtle); background: var(--bg-card-subtle); }
+    .test-banner.is-ok { background: var(--emerald-bg); border-color: var(--emerald-border); }
+    .test-banner.is-err { background: var(--red-bg); border-color: var(--red-border); }
+    .test-banner.is-running { background: var(--accent-soft); border-color: var(--accent-border); }
+    .test-banner.is-warn { background: var(--amber-bg); border-color: var(--amber-border); }
+    .test-banner-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; width: 100%; }
+    .test-banner-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .test-banner-title { font-size: 13.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+    .test-banner.is-ok .test-banner-title { color: var(--emerald-text); }
+    .test-banner.is-err .test-banner-title { color: var(--red-text); }
+    .test-banner.is-running .test-banner-title { color: var(--accent-bright); }
+    .test-banner.is-warn .test-banner-title { color: var(--amber-text); }
+    .btn-danger { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.24); border-color: var(--red-text); }
+    .test-banner-pct { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent-bright); white-space: nowrap; }
+    .test-banner-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .test-progress-track { width: 100%; height: 6px; border-radius: var(--radius-pill); background: var(--bg-card); overflow: hidden; border: 1px solid var(--border-subtle); }
+    .test-progress-fill { height: 100%; width: 0%; background: var(--accent-bright); border-radius: var(--radius-pill); transition: width 0.22s ease; }
+    .test-progress-fill.is-err { background: var(--red-text); }
+    .test-quick-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .test-groups { display: flex; flex-direction: column; gap: 6px; }
+    .test-group-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-card-subtle); overflow: hidden; }
+    .test-group-card.is-err { border-color: var(--red-border); }
+    .test-group-card.is-running { border-color: var(--accent-border); background: var(--bg-card); }
+    .test-group-card.is-pending { opacity: 0.68; }
+    .test-group-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; padding: 8px 11px; border: none; background: transparent; text-align: left; cursor: pointer; }
+    .test-group-head:hover { background: var(--bg-card-hover); }
+    .test-group-badge { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: var(--radius-pill); white-space: nowrap; min-width: 60px; justify-content: center; }
+    .test-group-badge.ok { background: var(--emerald-bg); color: var(--emerald-text); }
+    .test-group-badge.err { background: var(--red-bg); color: var(--red-text); }
+    .test-group-badge.running { background: var(--accent-soft); color: var(--accent-bright); }
+    .test-group-badge.pending { background: var(--bg-chip); color: var(--text-muted); }
+    .test-group-badge.cancelled { background: var(--amber-bg); color: var(--amber-text); }
+    .test-group-cur { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--accent-bright); margin-left: 8px; }
+    .test-outcome-row.is-running { background: var(--accent-soft); color: var(--accent-bright); }
+    .test-group-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .test-group-title .mod-sub { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+    .test-group-count { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+    .test-group-count.err { color: var(--red-text); }
+    .test-group-dur { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); min-width: 58px; text-align: right; white-space: nowrap; }
+    .test-group-body { display: none; flex-direction: column; gap: 3px; padding: 7px 11px 9px 11px; border-top: 1px solid var(--border-subtle); background: var(--bg-card); }
+    .test-group-card.expanded .test-group-body { display: flex; }
+    .test-outcome-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; padding: 2px 4px; border-radius: 4px; }
+    .test-outcome-row.is-err { background: var(--red-bg); color: var(--red-text); }
+    .test-outcome-left { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
+    .test-outcome-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
+    .test-outcome-row.is-err .test-outcome-name { color: var(--red-text); font-weight: 600; }
+    .test-mark { font-weight: 700; width: 14px; text-align: center; flex-shrink: 0; }
+    .test-mark.ok { color: var(--emerald-text); }
+    .test-mark.err { color: var(--red-text); }
+    .test-mark.skip { color: var(--amber-text); }
+    .test-fail-list { display: flex; flex-direction: column; gap: 8px; }
+    .test-fail-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-control); border: 1px solid var(--red-border); background: var(--bg-card-subtle); }
+    .test-fail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .test-fail-title { font-size: 12.5px; font-weight: 700; color: var(--red-text); }
+    .test-fail-loc { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .test-fail-reason { font-family: var(--font-mono); font-size: 12px; color: var(--red-text); background: var(--red-bg); padding: 6px 8px; border-radius: 6px; word-break: break-word; }
+    .test-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: testSpin 0.8s linear infinite; }
+    @keyframes testSpin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 820px) {
+      .app-body {
+        grid-template-columns: 1fr;
+      }
+      .app-header {
+        padding: 12px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-window" role="application" aria-label="Project Files MCP Launcher">
+
+    <!-- 1. TOP HEADER BAR -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M3 7.5C3 6.12 4.12 5 5.5 5H9.3C9.83 5 10.34 5.21 10.71 5.59L12.12 7H18.5C19.88 7 21 8.12 21 9.5V16.5C21 17.88 19.88 19 18.5 19H5.5C4.12 19 3 17.88 3 16.5V7.5Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M8.5 13H15.5M15.5 13L13 10.5M15.5 13L13 15.5" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">Project Files MCP</div>
+          <div class="brand-subtitle">Доступ Gemini Desktop к локальным папкам</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="statusPill" class="status-pill busy">
+          <span class="status-dot"></span>
+          <span id="statusText">Проверка…</span>
+        </div>
+
+        <button id="primaryActionBtn" class="btn btn-primary" type="button" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span id="primaryActionLabel">Запустить</span>
+          <span id="primaryActionBadge" class="btn-badge" style="display:none;">0</span>
+        </button>
+
+        <button id="stopBtn" class="btn btn-secondary" type="button" disabled>Остановить</button>
+
+        <div class="divider-v" aria-hidden="true"></div>
+
+        <button id="headerTestsBtn" class="btn btn-secondary" type="button" title="Запустить юнит-тесты и проверить, всё ли в порядке">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span id="headerTestsLabel">Тесты</span>
+        </button>
+
+        <button id="pairingBtn" class="btn btn-secondary" type="button" title="Одноразовый код привязки">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Код привязки</span>
+          <span id="pairingDot" class="pairing-dot"></span>
+        </button>
+
+        <button id="themeToggleBtn" class="btn-icon" type="button" title="Переключить тему" aria-label="Переключить тему">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2-COLUMN SPLIT BODY -->
+    <div class="app-body">
+
+      <!-- 2. LEFT SIDEBAR -->
+      <aside class="sidebar">
+
+        <!-- Section A: Presets -->
+        <section class="panel" aria-label="Пресеты">
+          <div class="panel-header">
+            <span class="panel-title">Пресеты (наборы)</span>
+            <button id="openPresetFormBtn" class="btn btn-ghost btn-xs" type="button">+ Сохранить</button>
+          </div>
+
+          <div id="presetForm" class="preset-form">
+            <input id="presetNameInput" class="input-sm" type="text" placeholder="Название набора…" maxlength="60" />
+            <button id="savePresetBtn" class="btn btn-primary btn-xs" type="button">OK</button>
+          </div>
+
+          <div id="presetList" class="preset-list"></div>
+        </section>
+
+        <!-- Section B: Access & Bridges -->
+        <section class="panel" aria-label="Доступ и мосты">
+          <div class="panel-header">
+            <span class="panel-title">Доступ и мосты</span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Только чтение</div>
+              <div class="setting-desc" id="readOnlyDesc">Разрешены чтение и запись файлов</div>
+            </div>
+            <label class="switch" aria-label="Только чтение">
+              <input id="readOnlyToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Только Code Mode</div>
+              <div class="setting-desc" id="codeModeDesc">Гибридный режим: все инструменты + run_code</div>
+            </div>
+            <label class="switch" aria-label="Только Code Mode">
+              <input id="codeModeToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Диагностика ПК</div>
+              <div class="setting-desc" id="diagnosticModeDesc">Поиск папок (доступ по клику) и системные пробы</div>
+            </div>
+            <label class="switch" aria-label="Диагностика ПК">
+              <input id="diagnosticModeToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="bridge-card">
+            <div class="setting-row">
+              <div class="bridge-title-row">
+                <span id="unityDot" class="mini-dot"></span>
+                <div>
+                  <div class="setting-label">Unity MCP (мост)</div>
+                  <div class="setting-desc">CoplayDev Unity MCP</div>
+                </div>
+              </div>
+              <label class="switch" aria-label="Включить Unity MCP мост">
+                <input id="unityToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div id="unityDetails" class="bridge-details">
+              <input id="unityUrlInput" class="input-sm mono-input" type="text" value="http://127.0.0.1:8080/mcp" aria-label="URL Unity MCP" />
+              <div class="hint-text">После включения нажмите <strong>Применить</strong> и <strong>Sync schema</strong> в Gemini, чтобы подтянулись инструменты Unity.</div>
+            </div>
+          </div>
+
+          <div class="bridge-card">
+            <div class="setting-row">
+              <div class="bridge-title-row">
+                <span id="notifyDot" class="mini-dot"></span>
+                <div>
+                  <div class="setting-label">Звук завершения ИИ</div>
+                  <div class="setting-desc" id="notifyDesc">Отключён</div>
+                </div>
+              </div>
+              <label class="switch" aria-label="Включить звуковое уведомление о завершении работы ИИ">
+                <input id="notifySoundToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div id="notifyDetails" class="bridge-details">
+              <div class="notify-grid">
+                <label class="notify-field">
+                  <span class="notify-field-label">Мелодия</span>
+                  <select id="notifyStyleSelect" class="select-sm" aria-label="Стиль звука">
+                    <option value="chime">Перезвон</option>
+                    <option value="bell">Колокольчик</option>
+                    <option value="system">Системный</option>
+                  </select>
+                </label>
+                <label class="notify-field">
+                  <span class="notify-field-label">Пауза тишины</span>
+                  <select id="notifyIdleSelect" class="select-sm" aria-label="Пауза тишины в секундах">
+                    <option value="5">5 сек</option>
+                    <option value="10">10 сек</option>
+                    <option value="15">15 сек</option>
+                    <option value="25">25 сек</option>
+                    <option value="45">45 сек</option>
+                    <option value="60">60 сек</option>
+                  </select>
+                </label>
+              </div>
+              <div class="notify-test-row">
+                <button id="testSoundOkBtn" class="btn btn-secondary btn-xs" type="button">▶ Тест OK</button>
+                <button id="testSoundErrBtn" class="btn btn-ghost btn-xs" type="button">▶ Тест ош.</button>
+              </div>
+              <div class="hint-text">Сработает мгновенно по <code>notify_done()</code> или после паузы без вызовов MCP (работает даже при закрытой панели).</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section C: Gemini Connection -->
+        <section class="panel" aria-label="Подключение Gemini">
+          <div class="panel-header">
+            <span class="panel-title">Подключение Gemini</span>
+          </div>
+
+          <button id="funnelBadge" class="funnel-badge unknown" type="button" title="Нажмите, чтобы перепроверить статус">
+            <span style="display:flex;align-items:center;gap:6px;">
+              <span id="funnelDot" class="mini-dot"></span>
+              <span id="funnelText">Проверка Tailscale Funnel…</span>
+            </span>
+            <svg id="funnelIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+
+          <div class="url-box">
+            <span id="mcpUrlText" class="url-text">Загрузка URL…</span>
+            <button id="copyUrlBtn" class="icon-action" type="button" title="Копировать адрес">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+          </div>
+
+          <button id="openGeminiBtn" class="btn btn-secondary btn-full" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span>Открыть Connectors в Gemini</span>
+          </button>
+        </section>
+
+      </aside>
+
+      <!-- 3. MAIN WORKSPACE AREA -->
+      <main class="workspace">
+        <div class="workspace-tabs" role="tablist" aria-label="Разделы рабочей области">
+          <button id="tabFoldersBtn" class="ws-tab active" type="button" role="tab" aria-selected="true" data-tab="folders"><span>Папки и история</span></button>
+          <button id="tabLogsBtn" class="ws-tab" type="button" role="tab" aria-selected="false" data-tab="logs"><span>Логи ИИ</span><span id="logsCountBadge" class="ws-tab-badge">0</span></button>
+          <button id="tabTestsBtn" class="ws-tab" type="button" role="tab" aria-selected="false" data-tab="tests"><span>Тесты</span><span id="testsTabBadge" class="ws-tab-badge" style="display:none;"></span></button>
+        </div>
+        <div id="foldersView">
+        <!-- Top Block: Active Folders -->
+        <section class="panel" aria-label="Активные папки для Gemini">
+          <div class="panel-header">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="panel-title">Активные папки для Gemini</span>
+              <span id="activeCountPill" class="count-pill">0 папок</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button id="browseFolderBtn" class="btn btn-secondary btn-xs" type="button">+ Добавить папку…</button>
+              <button id="toggleManualPathBtn" class="btn btn-ghost btn-xs" type="button" title="Вставить путь вручную">Ввести путь</button>
+              <button id="clearActiveBtn" class="btn btn-ghost btn-xs" type="button">Убрать все</button>
+            </div>
+          </div>
+
+          <!-- Inline Add Folder Bar -->
+          <div id="addFolderBar" class="add-folder-bar">
+            <div class="add-folder-row">
+              <input id="newFolderInput" class="input-sm mono-input" type="text" placeholder="Вставьте путь к папке, например D:\Projects\MyApp" />
+              <button id="confirmAddFolderBtn" class="btn btn-primary btn-xs" type="button">Добавить</button>
+              <button id="cancelAddFolderBtn" class="btn btn-ghost btn-xs" type="button">Отмена</button>
+            </div>
+          </div>
+
+          <!-- Unsaved Changes Diff Strip -->
+          <div id="diffStrip" class="diff-strip">
+            <div class="diff-text">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="diffSummaryText">Изменения не применены</span>
+            </div>
+            <div class="diff-actions">
+              <button id="resetChangesBtn" class="btn btn-secondary btn-xs" type="button">Сбросить</button>
+              <button id="applyChangesInlineBtn" class="btn btn-primary btn-xs" type="button">Применить</button>
+            </div>
+          </div>
+
+          <!-- Active Folder Cards -->
+          <div id="activeFolderList" class="folder-list"></div>
+        </section>
+
+        <!-- Bottom Block: Path History -->
+        <section class="panel" aria-label="История путей">
+          <div class="panel-header">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="panel-title">История путей</span>
+              <span id="historyCountPill" class="count-pill">0 / 30</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="pruneHistoryBtn" class="btn btn-ghost btn-xs" type="button" style="display:none;">Очистить ошибки</button>
+              <span class="panel-title-sm">Клик по галочке — вкл/выкл</span>
+            </div>
+          </div>
+
+          <div class="history-toolbar">
+            <div class="search-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="historySearchInput" class="search-input" type="text" placeholder="Поиск по названию или пути… (Ctrl+F)" />
+            </div>
+            <div class="filter-chips" role="tablist" aria-label="Фильтр истории">
+              <button class="chip active" type="button" data-filter="all">Все</button>
+              <button class="chip" type="button" data-filter="inactive">Неактивные</button>
+              <button class="chip" type="button" data-filter="missing">Ошибки</button>
+            </div>
+          </div>
+
+          <div id="historyList" class="history-list"></div>
+        </section>
+        </div>
+        <div id="logsView" style="display:none;">
+          <section class="panel" aria-label="Логи действий ИИ">
+            <div class="panel-header">
+              <div style="display:flex;align-items:center;gap:8px;"><span class="panel-title">Логи вызовов и запросов ИИ</span><span id="logsStatsPill" class="count-pill">0 записей</span></div>
+              <div class="logs-controls-right">
+                <button id="toggleLogPauseBtn" class="btn btn-secondary btn-xs" type="button">Пауза</button>
+                <button id="refreshLogsBtn" class="btn btn-ghost btn-xs" type="button">Обновить</button>
+                <button id="clearLogsBtn" class="btn btn-ghost btn-xs" type="button">Очистить</button>
+              </div>
+            </div>
+            <div id="telemetrySummaryBar" class="tel-summary-bar" style="display:none;" aria-label="Сводка телеметрии MCP"></div>
+            <div class="logs-toolbar">
+              <div class="search-wrap" style="flex:1;min-width:200px;">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="logSearchInput" class="search-input" type="text" placeholder="Поиск по действию (читает, ищет, редактирует), файлу, проекту, Unity или ошибке…" />
+              </div>
+              <div class="filter-chips" role="tablist" aria-label="Фильтр логов">
+                <button class="chip active" type="button" data-log-filter="all">Все</button>
+                <button class="chip" type="button" data-log-filter="read">Чтение</button>
+                <button class="chip" type="button" data-log-filter="search">Поиск</button>
+                <button class="chip" type="button" data-log-filter="write">Редактирование</button>
+                <button class="chip" type="button" data-log-filter="unity">Unity</button>
+                <button class="chip" type="button" data-log-filter="diag">Диагностика</button>
+                <button class="chip" type="button" data-log-filter="error">Ошибки</button>
+              </div>
+            </div>
+            <div id="logFeed" class="log-feed"></div>
+          </section>
+        </div>
+        <div id="testsView" style="display:none;">
+          <section class="panel" aria-label="Проверка юнит-тестов">
+            <div class="panel-header">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="panel-title">Юнит-тесты проекта</span>
+                <span id="testsTimePill" class="count-pill" style="display:none;"></span>
+              </div>
+              <div class="logs-controls-right">
+                <button id="runAllTestsBtn" class="btn btn-primary btn-xs" type="button">▶ Запустить все</button>
+                <button id="stopTestsBtn" class="btn btn-danger btn-xs" type="button" style="display:none;">■ Остановить</button>
+                <button id="rerunFailedTestsBtn" class="btn btn-secondary btn-xs" type="button" style="display:none;">Повторить упавшие</button>
+                <button id="copyTestReportBtn" class="btn btn-ghost btn-xs" type="button" style="display:none;">Копировать отчёт</button>
+              </div>
+            </div>
+
+            <div class="test-quick-chips" aria-label="Быстрый запуск по разделам">
+              <span class="tel-foot-label">Раздел:</span>
+              <button class="chip" type="button" data-test-filter="">Все</button>
+              <button class="chip" type="button" data-test-filter="code_mode">Code Mode</button>
+              <button class="chip" type="button" data-test-filter="activity_log">Логи</button>
+              <button class="chip" type="button" data-test-filter="sound_notify">Звук</button>
+              <button class="chip" type="button" data-test-filter="unity_bridge">Unity</button>
+              <button class="chip" type="button" data-test-filter="diagnostics">Диагностика</button>
+              <button class="chip" type="button" data-test-filter="launcher_server">Лаунчер</button>
+              <button class="chip" type="button" data-test-filter="manager_service">Менеджер</button>
+            </div>
+
+            <div id="testsBanner" class="test-banner">
+              <div class="test-banner-main">
+                <div class="test-banner-title">Тесты ещё не запускались</div>
+                <div class="test-banner-sub">Нажмите «Запустить все», чтобы проверить код, поиск, Unity-мост, звук и лаунчер.</div>
+              </div>
+            </div>
+
+            <div id="testsFailuresWrap" style="display:none;">
+              <div class="panel-title-sm" style="margin-bottom:6px;color:var(--red-text);">Что сломалось</div>
+              <div id="testsFailuresList" class="test-fail-list"></div>
+            </div>
+
+            <div id="testsGroupsList" class="test-groups"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <!-- Pairing Code Modal -->
+  <div id="pairingModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pairingModalTitle">
+    <div class="modal-card">
+      <div class="panel-header">
+        <span id="pairingModalTitle" class="panel-title" style="font-size:14px;">Код привязки Gemini</span>
+        <button id="closePairingModalBtn" class="icon-action" type="button" aria-label="Закрыть">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="pairingModalDesc" class="setting-desc" style="font-size:12px;">
+        Введите этот одноразовый код в Gemini Desktop при первом подключении к серверу.
+      </div>
+      <div id="pairingCodeDisplay" class="code-display empty">—</div>
+      <div class="url-box">
+        <span id="pairingUrlText" class="url-text">—</span>
+        <button id="copyPairingUrlBtn" class="icon-action" type="button" title="Копировать URL">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>
+      <div class="modal-footer">
+        <button id="closePairingFooterBtn" class="btn btn-secondary" type="button">Закрыть</button>
+        <button id="copyPairingBtn" class="btn btn-primary" type="button">Скопировать код</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PANEL_TOKEN = "__PROJECT_FILES_PANEL_TOKEN__";
+
+    const ui = {
+      busy: false,
+      busyText: '',
+      searchQuery: '',
+      historyFilter: 'all',
+      activeTab: 'folders',
+      logFilter: 'all',
+      logSearch: '',
+      logPaused: false,
+      logEntries: [],
+      logLastId: 0,
+      logUnreadCount: 0,
+      expandedLogIds: new Set(),
+      data: null,
+      unityTimer: null,
+      stateInFlight: false,
+      logsInFlight: false,
+      pingInFlight: false,
+      telemetryInFlight: false,
+      telemetryStats: null,
+      telemetryRange: 'all',
+      lastTelemetryFetchAt: 0,
+      testsState: null,
+      testsPollTimer: null,
+      testsLastFinishedRunId: 0,
+      expandedTestModules: new Set(),
+      unloading: false,
+    };
+
+    /* =========================================================
+       API CLIENT
+       ========================================================= */
+    async function api(path, { method = 'GET', body = null } = {}) {
+      const headers = { 'X-Panel-Token': PANEL_TOKEN };
+      const options = { method, headers, cache: 'no-store' };
+      if (body !== null) {
+        headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(path, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || `Ошибка HTTP ${response.status}`);
+      }
+      return data;
+    }
+
+    /* =========================================================
+       HELPERS
+       ========================================================= */
+    const normalizePath = (p) => String(p || '').trim().replace(/[\\/]+$/, '');
+    const pathKey = (p) => normalizePath(p).replace(/\//g, '\\').toLowerCase();
+    const folderName = (p) => {
+      const clean = normalizePath(p);
+      const parts = clean.split(/[\\/]/);
+      return parts[parts.length - 1] || clean;
+    };
+
+    function pluralFolders(n) {
+      const mod10 = n % 10;
+      const mod100 = n % 100;
+      if (mod10 === 1 && mod100 !== 11) return `${n} папка`;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} папки`;
+      return `${n} папок`;
+    }
+
+    function sameRootSet(a, b) {
+      if (a.length !== b.length) return false;
+      const setB = new Set(b.map(pathKey));
+      return a.every((p) => setB.has(pathKey(p)));
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function applyThemeDom(theme) {
+      const mode = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', mode);
+      document.getElementById('themeIconSun').style.display = mode === 'dark' ? 'block' : 'none';
+      document.getElementById('themeIconMoon').style.display = mode === 'dark' ? 'none' : 'block';
+      const meta = document.getElementById('themeColorMeta');
+      if (meta) meta.setAttribute('content', mode === 'dark' ? '#131e22' : '#ffffff');
+    }
+
+    async function copyText(text, successMsg) {
+      if (!text) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg);
+          return;
+        }
+      } catch (_err) {}
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (_err) {
+        showToast('Не удалось скопировать', true);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function showToast(message, isError = false) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `toast${isError ? ' error' : ''}`;
+      el.innerHTML = isError
+        ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>${escapeHtml(message)}</span>`
+        : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, isError ? 4200 : 2500);
+    }
+
+    function buildDiffSummary(diff) {
+      const parts = [];
+      if (diff.added.length) parts.push(`+${diff.added.length} добавл.`);
+      if (diff.removed.length) parts.push(`−${diff.removed.length} убр.`);
+      if (diff.reordered && !diff.added.length && !diff.removed.length) parts.push('порядок папок');
+      if (diff.read_only_changed) parts.push('режим доступа');
+      if (diff.code_mode_changed) parts.push('Code Mode');
+      if (diff.diagnostic_mode_changed) parts.push('Диагностика ПК');
+      if (diff.unity_changed) parts.push('Unity-мост');
+      if (diff.notify_changed) parts.push('звук завершения');
+      if (diff.url_changed) parts.push('адрес');
+      return parts.length ? `Изменения не применены: ${parts.join(', ')}` : 'Изменения не применены';
+    }
+
+    /* =========================================================
+       RENDER
+       ========================================================= */
+    function renderAll() {
+      if (!ui.data) return;
+      applyThemeDom(ui.data.theme);
+      renderHeader();
+      renderPresets();
+      renderSettings();
+      renderActiveFolders();
+      renderHistory();
+      renderLogs();
+      renderPairingModal();
+    }
+
+    function renderHeader() {
+      const { server, diff, draft, port } = ui.data;
+      const pill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const primaryBtn = document.getElementById('primaryActionBtn');
+      const primaryLabel = document.getElementById('primaryActionLabel');
+      const primaryBadge = document.getElementById('primaryActionBadge');
+      const stopBtn = document.getElementById('stopBtn');
+      const pairingDot = document.getElementById('pairingDot');
+
+      pill.className = 'status-pill';
+      primaryBtn.className = 'btn btn-primary';
+      pairingDot.className = `pairing-dot${server.pairing_code ? ' visible' : ''}`;
+
+      if (ui.busy) {
+        pill.classList.add('busy');
+        statusText.textContent = ui.busyText || 'Применение…';
+        primaryLabel.textContent = ui.busyText || 'Применение…';
+        primaryBadge.style.display = 'none';
+        primaryBtn.disabled = true;
+        stopBtn.disabled = true;
+        return;
+      }
+
+      const canStart = Boolean(draft.roots.length && draft.url) && !server.port_occupied;
+      primaryBtn.disabled = !canStart;
+      stopBtn.disabled = !server.running;
+
+      if (server.port_occupied) {
+        pill.classList.add('error');
+        statusText.textContent = `Порт ${port} занят`;
+        primaryLabel.textContent = 'Запустить';
+        primaryBadge.style.display = 'none';
+      } else if (!server.running) {
+        pill.classList.add('stopped');
+        statusText.textContent = 'Остановлен';
+        primaryLabel.textContent = 'Запустить';
+        primaryBadge.style.display = 'none';
+      } else if (!server.ready) {
+        pill.classList.add('dirty');
+        statusText.textContent = 'Нет ответа';
+        primaryLabel.textContent = 'Перезапустить';
+        primaryBadge.style.display = 'none';
+      } else if (diff.is_dirty) {
+        pill.classList.add('dirty');
+        statusText.textContent = 'Есть изменения';
+        primaryBtn.classList.add('has-changes');
+        primaryLabel.textContent = 'Применить';
+        primaryBadge.textContent = String(diff.count);
+        primaryBadge.style.display = 'inline-flex';
+      } else {
+        pill.classList.add('running');
+        statusText.textContent = `Работает · порт ${port}`;
+        primaryLabel.textContent = 'Перезапустить';
+        primaryBadge.style.display = 'none';
+      }
+    }
+
+    function renderPresets() {
+      const list = document.getElementById('presetList');
+      const { presets, draft } = ui.data;
+      document.getElementById('openPresetFormBtn').disabled = ui.busy || draft.roots.length === 0;
+      list.innerHTML = '';
+
+      if (!presets.length) {
+        list.innerHTML = `<div class="empty-state" style="padding:12px;font-size:11.5px;">Сохраните текущий набор папок, чтобы переключаться в один клик.</div>`;
+        return;
+      }
+
+      presets.forEach((preset) => {
+        const isActive = sameRootSet(preset.roots, draft.roots);
+        const card = document.createElement('div');
+        card.className = `preset-card${isActive ? ' active' : ''}`;
+        card.innerHTML = `
+          <div class="preset-info">
+            <span class="preset-indicator"></span>
+            <span class="preset-name" title="${escapeHtml(preset.name)}">${escapeHtml(preset.name)}</span>
+          </div>
+          <div class="preset-right">
+            <span class="preset-count">${preset.roots.length}</span>
+            <button class="preset-del" type="button" title="Удалить пресет" aria-label="Удалить пресет">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        `;
+
+        card.addEventListener('click', async (e) => {
+          if (e.target.closest('.preset-del') || ui.busy) return;
+          await saveDraft({ roots: preset.roots });
+          showToast(`Выбран пресет «${preset.name}»`);
+        });
+
+        card.querySelector('.preset-del').addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (ui.busy) return;
+          try {
+            ui.data = await api('/api/presets/delete', { method: 'POST', body: { name: preset.name } });
+            renderAll();
+            showToast(`Пресет «${preset.name}» удалён`);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+
+        list.appendChild(card);
+      });
+    }
+
+    function renderSettings() {
+      const { draft, server } = ui.data;
+      const roToggle = document.getElementById('readOnlyToggle');
+      const roDesc = document.getElementById('readOnlyDesc');
+      roToggle.checked = draft.read_only;
+      roToggle.disabled = ui.busy;
+      roDesc.textContent = draft.read_only
+        ? 'Запись и изменение файлов заблокированы'
+        : 'Разрешены чтение и запись файлов';
+
+      const codeModeToggle = document.getElementById('codeModeToggle');
+      const codeModeDesc = document.getElementById('codeModeDesc');
+      codeModeToggle.checked = Boolean(draft.code_mode);
+      codeModeToggle.disabled = ui.busy;
+      codeModeDesc.textContent = draft.code_mode
+        ? (draft.unity_enabled
+            ? 'Минимум схем: workspace_info, run_code, unity_list_tools'
+            : 'Минимум схем: только workspace_info и run_code')
+        : 'Гибридный режим: все инструменты + run_code';
+
+      const diagToggle = document.getElementById('diagnosticModeToggle');
+      const diagDesc = document.getElementById('diagnosticModeDesc');
+      diagToggle.checked = Boolean(draft.diagnostic_mode);
+      diagToggle.disabled = ui.busy;
+      diagDesc.textContent = draft.diagnostic_mode
+        ? 'Включено: поиск папок, запрос read-only доступа и пробы ПК'
+        : 'Отключено: поиск папок и пробы ПК недоступны';
+
+      const unityToggle = document.getElementById('unityToggle');
+      const unityDot = document.getElementById('unityDot');
+      const unityDetails = document.getElementById('unityDetails');
+      const unityUrlInput = document.getElementById('unityUrlInput');
+
+      unityToggle.checked = draft.unity_enabled;
+      unityToggle.disabled = ui.busy;
+      unityDot.className = `mini-dot${draft.unity_enabled ? ' on' : ''}`;
+      unityDetails.className = `bridge-details${draft.unity_enabled ? ' open' : ''}`;
+      unityUrlInput.disabled = ui.busy;
+      if (document.activeElement !== unityUrlInput) {
+        unityUrlInput.value = draft.unity_url || ui.data.default_unity_url;
+      }
+
+      const notifyToggle = document.getElementById('notifySoundToggle');
+      const notifyDot = document.getElementById('notifyDot');
+      const notifyDesc = document.getElementById('notifyDesc');
+      const notifyDetails = document.getElementById('notifyDetails');
+      const notifyStyleSelect = document.getElementById('notifyStyleSelect');
+      const notifyIdleSelect = document.getElementById('notifyIdleSelect');
+      const testSoundOkBtn = document.getElementById('testSoundOkBtn');
+      const testSoundErrBtn = document.getElementById('testSoundErrBtn');
+      const notifyEnabled = Boolean(draft.notify_sound);
+      const notifyIdle = Number(draft.notify_idle_seconds) || 15;
+      const notifyStyle = String(draft.notify_style || 'chime');
+      const styleNames = { chime: 'перезвон', bell: 'колокольчик', system: 'системный' };
+      notifyToggle.checked = notifyEnabled;
+      notifyToggle.disabled = ui.busy;
+      notifyDot.className = `mini-dot${notifyEnabled ? ' on' : ''}`;
+      notifyDetails.className = `bridge-details${notifyEnabled ? ' open' : ''}`;
+      notifyDesc.textContent = notifyEnabled
+        ? `notify_done() + тишина ${notifyIdle}с (${styleNames[notifyStyle] || notifyStyle})`
+        : 'Отключён';
+      notifyStyleSelect.disabled = ui.busy;
+      notifyIdleSelect.disabled = ui.busy;
+      testSoundOkBtn.disabled = ui.busy;
+      testSoundErrBtn.disabled = ui.busy;
+      if (document.activeElement !== notifyStyleSelect) {
+        notifyStyleSelect.value = styleNames[notifyStyle] ? notifyStyle : 'chime';
+      }
+      if (document.activeElement !== notifyIdleSelect) {
+        const idleStr = String(notifyIdle);
+        if (![...notifyIdleSelect.options].some((o) => o.value === idleStr)) {
+          const opt = document.createElement('option');
+          opt.value = idleStr;
+          opt.textContent = `${idleStr} сек`;
+          notifyIdleSelect.appendChild(opt);
+        }
+        notifyIdleSelect.value = idleStr;
+      }
+
+      // Funnel badge
+      const funnelBadge = document.getElementById('funnelBadge');
+      const funnelDot = document.getElementById('funnelDot');
+      const funnelText = document.getElementById('funnelText');
+      if (server.funnel === true) {
+        funnelBadge.className = 'funnel-badge ok';
+        funnelDot.className = 'mini-dot on';
+        funnelText.textContent = 'Tailscale Funnel активен';
+      } else if (server.funnel === false) {
+        funnelBadge.className = 'funnel-badge warn';
+        funnelDot.className = 'mini-dot warn';
+        funnelText.textContent = 'Tailscale Funnel недоступен';
+      } else {
+        funnelBadge.className = 'funnel-badge unknown';
+        funnelDot.className = 'mini-dot';
+        funnelText.textContent = 'Статус Funnel неизвестен';
+      }
+
+      const urlEl = document.getElementById('mcpUrlText');
+      urlEl.textContent = draft.url || 'Адрес появится после запуска Tailscale';
+      document.getElementById('copyUrlBtn').disabled = !draft.url;
+    }
+
+    function renderActiveFolders() {
+      const { draft, applied, server, diff, missing_draft } = ui.data;
+      const list = document.getElementById('activeFolderList');
+      const countPill = document.getElementById('activeCountPill');
+      const clearBtn = document.getElementById('clearActiveBtn');
+      const diffStrip = document.getElementById('diffStrip');
+      const diffSummary = document.getElementById('diffSummaryText');
+
+      const count = draft.roots.length;
+      countPill.textContent = pluralFolders(count);
+      clearBtn.disabled = ui.busy || count === 0;
+      document.getElementById('browseFolderBtn').disabled = ui.busy;
+      document.getElementById('toggleManualPathBtn').disabled = ui.busy;
+
+      if (server.running && diff.is_dirty) {
+        diffStrip.classList.add('visible');
+        diffSummary.textContent = buildDiffSummary(diff);
+        document.getElementById('applyChangesInlineBtn').disabled = ui.busy || count === 0;
+        document.getElementById('resetChangesBtn').disabled = ui.busy;
+      } else {
+        diffStrip.classList.remove('visible');
+      }
+
+      list.innerHTML = '';
+      if (count === 0) {
+        list.innerHTML = `<div class="empty-state">Нет активных папок. Добавьте папку выше или выберите из истории ниже.</div>`;
+        return;
+      }
+
+      const appliedSet = new Set((applied ? applied.roots : []).map(pathKey));
+      const missingSet = new Set((missing_draft || []).map(pathKey));
+
+      draft.roots.forEach((rootPath) => {
+        const missing = missingSet.has(pathKey(rootPath));
+        const isLive = server.running && appliedSet.has(pathKey(rootPath));
+
+        let cardClass = 'folder-card';
+        let tagHtml = '';
+        if (missing) {
+          cardClass += ' missing';
+          tagHtml = `<span class="tag tag-missing">Нет на диске</span>`;
+        } else if (isLive) {
+          tagHtml = `<span class="tag tag-live">В работе</span>`;
+        } else {
+          cardClass += ' pending-new';
+          tagHtml = `<span class="tag tag-new">Новая</span>`;
+        }
+
+        const card = document.createElement('div');
+        card.className = cardClass;
+        card.innerHTML = `
+          <div class="folder-left">
+            <div class="folder-icon-box" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="folder-meta">
+              <div class="folder-name-row">
+                <span class="folder-name">${escapeHtml(folderName(rootPath))}</span>
+                ${tagHtml}
+              </div>
+              <div class="folder-path" title="${escapeHtml(rootPath)}">${escapeHtml(rootPath)}</div>
+            </div>
+          </div>
+          <div class="folder-actions">
+            <button class="icon-action open-explorer-btn" type="button" title="Открыть в Проводнике" ${missing ? 'disabled' : ''}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </button>
+            <button class="icon-action danger remove-active-btn" type="button" title="Убрать из активных" ${ui.busy ? 'disabled' : ''}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        `;
+
+        card.querySelector('.open-explorer-btn').addEventListener('click', async () => {
+          try {
+            await api('/api/open-folder', { method: 'POST', body: { path: rootPath } });
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+
+        card.querySelector('.remove-active-btn').addEventListener('click', async () => {
+          if (ui.busy) return;
+          const nextRoots = ui.data.draft.roots.filter((p) => pathKey(p) !== pathKey(rootPath));
+          await saveDraft({ roots: nextRoots });
+        });
+
+        list.appendChild(card);
+      });
+    }
+
+    function renderHistory() {
+      const { history, history_limit, draft } = ui.data;
+      const list = document.getElementById('historyList');
+      const countPill = document.getElementById('historyCountPill');
+      const pruneBtn = document.getElementById('pruneHistoryBtn');
+      countPill.textContent = `${history.length} / ${history_limit}`;
+
+      const hasMissing = history.some((h) => !h.exists);
+      pruneBtn.style.display = hasMissing ? 'inline-flex' : 'none';
+      pruneBtn.disabled = ui.busy;
+
+      const draftSet = new Set(draft.roots.map(pathKey));
+      const q = ui.searchQuery.trim().toLowerCase();
+
+      const filtered = history.filter((item) => {
+        const isActive = draftSet.has(pathKey(item.path));
+        if (ui.historyFilter === 'inactive' && (isActive || !item.exists)) return false;
+        if (ui.historyFilter === 'missing' && item.exists) return false;
+        if (q) {
+          const hay = `${folderName(item.path)} ${item.path}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.innerHTML = '';
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="empty-state" style="padding:14px;">${history.length ? 'По фильтру ничего не найдено' : 'История пока пуста — добавленные папки появятся здесь автоматически'}</div>`;
+        return;
+      }
+
+      filtered.forEach((item) => {
+        const isActive = draftSet.has(pathKey(item.path));
+        const row = document.createElement('div');
+        row.className = `history-item${!item.exists ? ' missing' : ''}`;
+
+        const statusTag = !item.exists
+          ? `<span class="tag tag-missing">Не найдена на диске</span>`
+          : isActive
+            ? `<span class="tag tag-subtle">Активна</span>`
+            : '';
+
+        row.innerHTML = `
+          <div class="history-left">
+            <button class="check-btn${isActive ? ' checked' : ''}" type="button" ${!item.exists || ui.busy ? 'disabled' : ''} title="${!item.exists ? 'Папка не найдена на диске' : isActive ? 'Убрать из активных' : 'Добавить в активные'}">
+              ${!item.exists
+                ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+                : `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+              }
+            </button>
+            <div class="folder-meta">
+              <div class="folder-name-row">
+                <span class="folder-name" style="font-size:12.5px;">${escapeHtml(folderName(item.path))}</span>
+                ${statusTag}
+              </div>
+              <div class="folder-path" title="${escapeHtml(item.path)}">${escapeHtml(item.path)}</div>
+            </div>
+          </div>
+          <div class="history-actions">
+            <button class="only-btn" type="button" ${!item.exists || ui.busy ? 'disabled' : ''} title="Сделать единственной активной папкой">Только эта</button>
+            <button class="icon-action danger del-history-btn" type="button" title="Удалить из истории" ${ui.busy ? 'disabled' : ''}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </div>
+        `;
+
+        row.querySelector('.check-btn').addEventListener('click', async () => {
+          if (!item.exists || ui.busy) return;
+          const nextRoots = isActive
+            ? ui.data.draft.roots.filter((p) => pathKey(p) !== pathKey(item.path))
+            : [...ui.data.draft.roots, item.path];
+          await saveDraft({ roots: nextRoots });
+        });
+
+        row.querySelector('.only-btn').addEventListener('click', async () => {
+          if (!item.exists || ui.busy) return;
+          await saveDraft({ roots: [item.path] });
+          showToast(`Выбрана только папка ${folderName(item.path)}`);
+        });
+
+        row.querySelector('.del-history-btn').addEventListener('click', async () => {
+          if (ui.busy) return;
+          try {
+            ui.data = await api('/api/history/delete', { method: 'POST', body: { paths: [item.path] } });
+            renderAll();
+            showToast('Запись удалена из истории');
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+
+        list.appendChild(row);
+      });
+    }
+
+    function renderPairingModal() {
+      const { server, draft } = ui.data;
+      const desc = document.getElementById('pairingModalDesc');
+      const codeEl = document.getElementById('pairingCodeDisplay');
+      const urlEl = document.getElementById('pairingUrlText');
+      const copyCodeBtn = document.getElementById('copyPairingBtn');
+      const copyUrlBtn = document.getElementById('copyPairingUrlBtn');
+
+      urlEl.textContent = draft.url || 'URL не определён';
+      copyUrlBtn.disabled = !draft.url;
+
+      if (server.pairing_code) {
+        desc.textContent = 'Добавьте URL в Gemini Developer Mode под нужным аккаунтом и введите текущий одноразовый код в окне OAuth.';
+        codeEl.textContent = server.pairing_code;
+        codeEl.className = 'code-display';
+        copyCodeBtn.disabled = false;
+      } else if (server.paired) {
+        desc.textContent = 'Существующая привязка Gemini активна. Для подключения другого аккаунта нужен новый код.';
+        codeEl.textContent = '✓ Привязка активна';
+        codeEl.className = 'code-display paired';
+        copyCodeBtn.disabled = true;
+      } else if (server.running) {
+        desc.textContent = 'Одноразовый код не найден в логе запуска. Если нужна новая привязка, проверьте статус OAuth.';
+        codeEl.textContent = 'Код отсутствует';
+        codeEl.className = 'code-display empty';
+        copyCodeBtn.disabled = true;
+      } else {
+        desc.textContent = 'Запустите сервер, чтобы сгенерировать одноразовый код.';
+        codeEl.textContent = 'Сервер остановлен';
+        codeEl.className = 'code-display empty';
+        copyCodeBtn.disabled = true;
+      }
+    }
+
+    /* =========================================================
+       BACKEND ACTIONS
+       ========================================================= */
+    async function saveDraft(patch) {
+      if (!ui.data) return;
+      const merged = {
+        roots: patch.roots !== undefined ? patch.roots : ui.data.draft.roots,
+        read_only: patch.read_only !== undefined ? patch.read_only : ui.data.draft.read_only,
+        code_mode: patch.code_mode !== undefined ? patch.code_mode : ui.data.draft.code_mode,
+        diagnostic_mode: patch.diagnostic_mode !== undefined ? patch.diagnostic_mode : ui.data.draft.diagnostic_mode,
+        unity_enabled: patch.unity_enabled !== undefined ? patch.unity_enabled : ui.data.draft.unity_enabled,
+        unity_url: patch.unity_url !== undefined ? patch.unity_url : ui.data.draft.unity_url,
+        notify_sound: patch.notify_sound !== undefined ? patch.notify_sound : Boolean(ui.data.draft.notify_sound),
+        notify_idle_seconds: patch.notify_idle_seconds !== undefined ? patch.notify_idle_seconds : (Number(ui.data.draft.notify_idle_seconds) || 15),
+        notify_style: patch.notify_style !== undefined ? patch.notify_style : (ui.data.draft.notify_style || 'chime'),
+      };
+      try {
+        ui.data = await api('/api/draft', { method: 'POST', body: merged });
+        renderAll();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function applyOrRestartServer() {
+      if (ui.busy || !ui.data) return;
+      if (ui.data.draft.roots.length === 0) {
+        showToast('Добавьте хотя бы одну папку перед запуском', true);
+        return;
+      }
+      const wasRunning = ui.data.server.running;
+      ui.busy = true;
+      ui.busyText = wasRunning ? 'Перезапуск…' : 'Запуск…';
+      renderAll();
+      try {
+        ui.data = await api('/api/apply', {
+          method: 'POST',
+          body: {
+            roots: ui.data.draft.roots,
+            read_only: ui.data.draft.read_only,
+            code_mode: ui.data.draft.code_mode,
+            diagnostic_mode: ui.data.draft.diagnostic_mode,
+            unity_enabled: ui.data.draft.unity_enabled,
+            unity_url: document.getElementById('unityUrlInput').value.trim(),
+            notify_sound: Boolean(ui.data.draft.notify_sound),
+            notify_idle_seconds: Number(ui.data.draft.notify_idle_seconds) || 15,
+            notify_style: ui.data.draft.notify_style || 'chime',
+          },
+        });
+        showToast(
+          wasRunning
+            ? `Сервер перезапущен (${pluralFolders(ui.data.draft.roots.length)})`
+            : `Сервер запущен (${pluralFolders(ui.data.draft.roots.length)})`
+        );
+      } catch (err) {
+        showToast(err.message, true);
+        await refreshState(true);
+      } finally {
+        ui.busy = false;
+        ui.busyText = '';
+        renderAll();
+      }
+    }
+
+    async function stopServer() {
+      if (ui.busy || !ui.data || !ui.data.server.running) return;
+      ui.busy = true;
+      ui.busyText = 'Остановка…';
+      renderAll();
+      try {
+        ui.data = await api('/api/stop', { method: 'POST' });
+        showToast('Сервер остановлен');
+      } catch (err) {
+        showToast(err.message, true);
+        await refreshState(true);
+      } finally {
+        ui.busy = false;
+        ui.busyText = '';
+        renderAll();
+      }
+    }
+
+
+    const LOG_CAT_LABELS = { read: 'Читает', browse: 'Смотрит', search: 'Ищет', write: 'Редактирует', preview: 'Предпросмотр', check: 'Проверяет', code: 'Скрипт', unity: 'Unity', diag: 'Диагностика', logs: 'Логи', notify: 'Готово', system: 'Сервер' };
+    const LOG_ST_LABELS = { ok: 'OK', dry_run: 'DRY-RUN', error: 'ОШИБКА' };
+    const UNITY_OP_LABELS = {
+      execute_code: 'выполняет C#-код',
+      refresh_unity: 'перекомпилирует проект',
+      read_console: 'читает консоль',
+      manage_scene: 'работает со сценой',
+      manage_gameobject: 'меняет объекты',
+      find_gameobjects: 'ищет объекты',
+      manage_components: 'компоненты',
+      manage_asset: 'ассеты',
+      manage_editor: 'управляет редактором',
+      read_resource: 'читает ресурс',
+      read_resources: 'читает ресурсы',
+      batch_execute: 'пакет команд',
+      supports_tool: 'проверка инструментов',
+      list_tools: 'список инструментов',
+      list_resources: 'список ресурсов',
+    };
+    const DIAG_OP_LABELS = {
+      find_folders: 'ищет папки на ПК',
+      request_folder_access: 'запрос доступа к папке',
+      revoke_folder_access: 'отзыв доступа',
+      sys_info: 'сведения о системе',
+      disks: 'проверка дисков',
+      processes: 'список процессов',
+      ports: 'сетевые порты',
+      event_logs: 'журнал событий Windows',
+    };
+
+    function shortPathLabel(raw) {
+      const cleaned = String(raw || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+      if (!cleaned || cleaned === '.') return 'корень';
+      if (cleaned.includes(' -> ')) {
+        const [a, b] = cleaned.split(' -> ');
+        return `${shortPathLabel(a)} → ${shortPathLabel(b)}`;
+      }
+      const parts = cleaned.split('/').filter(Boolean);
+      return parts.length ? parts[parts.length - 1] : cleaned;
+    }
+
+    function formatShortList(items, limit = 2, quote = false) {
+      if (!Array.isArray(items) || !items.length) return '';
+      const uniq = [];
+      for (const x of items) {
+        const v = String(x || '').trim();
+        if (v && !uniq.includes(v)) uniq.push(v);
+      }
+      if (!uniq.length) return '';
+      const shown = uniq.slice(0, limit).map((v) => quote ? `«${v.length > 34 ? v.slice(0, 33) + '…' : v}»` : shortPathLabel(v));
+      const extra = uniq.length - shown.length;
+      return extra > 0 ? `${shown.join(', ')} (+${extra})` : shown.join(', ');
+    }
+
+    function extractTargetsFromCode(code) {
+      const out = { edit: [], read: [], search: [], search_path: [], browse: [], check: [], unity: [], comment: '' };
+      if (typeof code !== 'string' || !code.trim()) return out;
+      const add = (key, val) => {
+        const v = String(val || '').trim();
+        if (v && !out[key].includes(v) && out[key].length < 8) out[key].push(v);
+      };
+      const captureFirstStr = (re, bucket) => {
+        let m;
+        while ((m = re.exec(code)) !== null) add(bucket, m[1]);
+      };
+      captureFirstStr(/\b(?:replace_text|batch_replace|replace_lines|create_file|create_directory|move_file)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'edit');
+      captureFirstStr(/\b(?:read_file|read_text|read_version)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'read');
+      captureFirstStr(/\bcheck_syntax\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'check');
+      captureFirstStr(/\b(?:list_files|walk_files|exists)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'browse');
+      captureFirstStr(/\bsearch_text\s*\(\s*r?['"]([^'"\n]{1,90})['"]/g, 'search');
+      const multiSearch = /\bsearch_text\s*\(\s*\[([^\]]{1,240})\]/g;
+      let sm;
+      while ((sm = multiSearch.exec(code)) !== null) {
+        const inner = /r?['"]([^'"\n]{1,60})['"]/g;
+        let im;
+        while ((im = inner.exec(sm[1])) !== null) add('search', im[1]);
+      }
+      const spRe = /\bsearch_text\s*\([^\n]{0,160}\bpath\s*=\s*['"]([^'"\n]{1,80})['"]/g;
+      let spm;
+      while ((spm = spRe.exec(code)) !== null) {
+        if (spm[1] && spm[1] !== '.') add('search_path', spm[1]);
+      }
+      captureFirstStr(/\bunity\.(?:call_json|call_tool)\s*\(\s*['"]([^'"\n]{1,60})['"]/g, 'unity');
+      const cmtMatch = code.match(/(?:^|\n)\s*(?:#|\/\/)\s*([^\n]{4,90})/);
+      if (cmtMatch) {
+        const cmt = cmtMatch[1].replace(/^\d+\.\s*/, '').trim();
+        if (cmt && !/^[-=]+$/.test(cmt)) out.comment = cmt;
+      }
+      return out;
+    }
+
+    function describeLogActivity(it) {
+      const tool = String(it.tool || '');
+      const ops = it.ops && typeof it.ops === 'object' ? it.ops : {};
+      const opKeys = Object.keys(ops);
+      const stats = it.stats && typeof it.stats === 'object' ? it.stats : {};
+      const args = it.args && typeof it.args === 'object' ? it.args : {};
+      const tags = new Set();
+      const isDry = it.status === 'dry_run' || Boolean(args.dry_run) || Boolean(stats.dry_run);
+
+      // Non-Code-Mode direct MCP tools
+      if (tool !== 'run_code' && tool !== 'query_project' && tool !== 'unity_run_code') {
+        const p = args.path ? shortPathLabel(args.path) : '';
+        if (tool === 'workspace_info') {
+          tags.add('read');
+          return { badgeKey: 'browse', badgeLabel: 'Смотрит', headline: 'Список подключённых проектов', detail: it.summary || '', tags, subBadges: [] };
+        }
+        if (tool === 'read_file') {
+          tags.add('read');
+          return { badgeKey: 'read', badgeLabel: 'Читает', headline: p || 'файл', detail: it.summary || '', tags, subBadges: [] };
+        }
+        if (tool === 'list_files') {
+          tags.add('read');
+          return { badgeKey: 'browse', badgeLabel: 'Смотрит', headline: `Структура ${p || 'проекта'}`, detail: '', tags, subBadges: [] };
+        }
+        if (tool === 'search_text') {
+          tags.add('search'); tags.add('read');
+          const q = args.query ? `«${String(args.query).slice(0, 40)}»` : 'текст';
+          return { badgeKey: 'search', badgeLabel: 'Ищет', headline: q, detail: p && p !== 'корень' ? `в ${args.path}` : '', tags, subBadges: [] };
+        }
+        if (['replace_text', 'batch_replace', 'replace_lines', 'create_file', 'create_directory', 'move_file'].includes(tool)) {
+          tags.add('write');
+          const verb = isDry ? 'Предпросмотр' : (tool === 'create_file' || tool === 'create_directory' ? 'Создаёт' : (tool === 'move_file' ? 'Переносит' : 'Редактирует'));
+          const headline = tool === 'move_file' && args.destination ? `${p} → ${shortPathLabel(args.destination)}` : (p || tool);
+          return { badgeKey: isDry ? 'preview' : 'write', badgeLabel: verb, headline, detail: tool === 'batch_replace' && Array.isArray(args.edits) ? `${args.edits.length} правок` : '', tags, subBadges: [] };
+        }
+        if (tool.startsWith('unity_')) {
+          tags.add('unity');
+          const sub = tool === 'unity_call_tool' && args.name ? (UNITY_OP_LABELS[args.name] || args.name) : (UNITY_OP_LABELS[tool.slice(6)] || tool);
+          return { badgeKey: 'unity', badgeLabel: 'Unity', headline: sub.charAt(0).toUpperCase() + sub.slice(1), detail: args.search ? `«${args.search}»` : (args.uri || ''), tags, subBadges: [] };
+        }
+        if (['find_folders', 'request_folder_access', 'revoke_folder_access', 'pc_diagnostics'].includes(tool)) {
+          tags.add('diag');
+          const lbl = tool === 'pc_diagnostics' && args.check ? (DIAG_OP_LABELS[args.check] || args.check) : (DIAG_OP_LABELS[tool] || tool);
+          return { badgeKey: 'diag', badgeLabel: 'Диагностика', headline: lbl.charAt(0).toUpperCase() + lbl.slice(1), detail: it.summary || '', tags, subBadges: [] };
+        }
+        return { badgeKey: it.category || 'system', badgeLabel: LOG_CAT_LABELS[it.category] || 'Сервер', headline: tool, detail: it.summary || '', tags, subBadges: [] };
+      }
+
+      // Code Mode (run_code / query_project / unity_run_code)
+      const savedTargets = it.targets && typeof it.targets === 'object' ? it.targets : null;
+      const codeStr = typeof args.code === 'string' ? args.code : '';
+      const parsed = extractTargetsFromCode(codeStr);
+      const tgt = {
+        edit: savedTargets && Array.isArray(savedTargets.edit) ? savedTargets.edit : parsed.edit,
+        read: savedTargets && Array.isArray(savedTargets.read) ? savedTargets.read : parsed.read,
+        search: savedTargets && Array.isArray(savedTargets.search) ? savedTargets.search : parsed.search,
+        search_path: savedTargets && Array.isArray(savedTargets.search_path) ? savedTargets.search_path : parsed.search_path,
+        browse: savedTargets && Array.isArray(savedTargets.browse) ? savedTargets.browse : parsed.browse,
+        check: savedTargets && Array.isArray(savedTargets.check) ? savedTargets.check : parsed.check,
+        unity: savedTargets && Array.isArray(savedTargets.unity) ? savedTargets.unity : parsed.unity,
+        comment: parsed.comment,
+      };
+
+      const opCount = (names) => names.reduce((acc, k) => acc + (ops[k] && typeof ops[k].n === 'number' ? ops[k].n : 0), 0);
+      const editOps = opCount(['replace_text', 'batch_replace', 'replace_lines', 'create_file', 'create_directory', 'move_file']);
+      const readOps = opCount(['read_file', 'read_text', 'read_version']);
+      const searchOps = opCount(['search_text']);
+      const browseOps = opCount(['list_files', 'walk_files', 'exists']);
+      const checkOps = opCount(['check_syntax']);
+      const logOps = opCount(['activity_logs', 'activity_stats']);
+      const unityOpNames = opKeys.filter((k) => k.startsWith('unity:')).map((k) => k.slice(6));
+      const diagOpNames = opKeys.filter((k) => k.startsWith('diag:')).map((k) => k.slice(5));
+
+      const hasEdit = editOps > 0 || Boolean(it.has_writes) || (typeof stats.write_ops === 'number' && stats.write_ops > 0) || (opKeys.length === 0 && tgt.edit.length > 0);
+      const hasUnity = unityOpNames.length > 0 || (typeof stats.unity_calls === 'number' && stats.unity_calls > 0) || (opKeys.length === 0 && tgt.unity.length > 0);
+      const hasSearch = searchOps > 0 || (opKeys.length === 0 && tgt.search.length > 0);
+      const hasRead = readOps > 0 || (opKeys.length === 0 && tgt.read.length > 0);
+      const hasBrowse = browseOps > 0 || (opKeys.length === 0 && tgt.browse.length > 0);
+      const hasCheck = checkOps > 0 || (opKeys.length === 0 && tgt.check.length > 0);
+      const hasDiag = diagOpNames.length > 0 || (typeof stats.diag_calls === 'number' && stats.diag_calls > 0);
+      const hasLogs = logOps > 0 || (opKeys.length === 0 && /\bactivity_(?:logs|stats)\s*\(/.test(codeStr));
+      const notifyTargets = savedTargets && Array.isArray(savedTargets.notify) ? savedTargets.notify : [];
+      const hasNotify = Boolean(ops.notify_done) || notifyTargets.length > 0 || (opKeys.length === 0 && /\bnotify_done\s*\(/.test(codeStr));
+
+      if (hasEdit) tags.add('write');
+      if (hasUnity) tags.add('unity');
+      if (hasSearch || hasBrowse) tags.add('search');
+      if (hasRead || hasBrowse || hasCheck) tags.add('read');
+      if (hasDiag) tags.add('diag');
+      if (hasLogs) tags.add('logs');
+      tags.add('code');
+
+      // Human-readable Unity action description
+      const unityLabelList = [];
+      const uSrc = unityOpNames.length ? unityOpNames : tgt.unity.map((x) => x.split(':')[0]);
+      for (const u of uSrc) {
+        const lbl = UNITY_OP_LABELS[u] || u.replace(/_/g, ' ');
+        if (!unityLabelList.includes(lbl)) unityLabelList.push(lbl);
+      }
+      const unityText = unityLabelList.length ? unityLabelList.slice(0, 3).join(' + ') : 'вызов Unity';
+
+      // Filter out files already listed in edit from secondary read list
+      const readOnlyFiles = tgt.read.filter((f) => !tgt.edit.includes(f));
+      const editLabel = formatShortList(tgt.edit, 3);
+      const readLabel = formatShortList(readOnlyFiles.length ? readOnlyFiles : tgt.read, 3);
+      const searchLabel = formatShortList(tgt.search, 2, true);
+      const browseLabel = formatShortList(tgt.browse, 2);
+      const checkLabel = formatShortList(tgt.check, 3);
+
+      let badgeKey = 'code';
+      let badgeLabel = 'Скрипт';
+      let headline = '';
+      const extras = [];
+      const subBadges = [];
+
+      if (hasEdit) {
+        badgeKey = isDry ? 'preview' : 'write';
+        badgeLabel = isDry ? 'Предпросмотр' : (editOps === opCount(['create_file', 'create_directory']) && editOps > 0 ? 'Создаёт' : 'Редактирует');
+        headline = editLabel || `файлы (${editOps || stats.write_ops || 1}×)`;
+        if (hasUnity) {
+          subBadges.push('Unity');
+          extras.push(`Unity: ${unityText}`);
+        }
+        if (hasCheck) extras.push(`синтаксис ×${checkOps || tgt.check.length}`);
+        if (hasSearch) extras.push(searchLabel ? `поиск ${searchLabel}` : `поиск ×${searchOps}`);
+        if (readOnlyFiles.length) extras.push(`читает ${formatShortList(readOnlyFiles, 2)}`);
+      } else if (hasUnity) {
+        badgeKey = 'unity';
+        badgeLabel = 'Unity';
+        headline = unityText.charAt(0).toUpperCase() + unityText.slice(1);
+        if (tgt.comment && unityOpNames.includes('execute_code')) extras.push(tgt.comment);
+        if (hasSearch) extras.push(searchLabel ? `ищет ${searchLabel}` : `поиск ×${searchOps}`);
+        if (hasRead) extras.push(readLabel ? `читает ${readLabel}` : `читает ×${readOps}`);
+        if (hasBrowse && !extras.length) extras.push(`смотрит ${browseLabel || 'файлы'}`);
+      } else if (hasDiag) {
+        badgeKey = 'diag';
+        badgeLabel = 'Диагностика';
+        const dLabels = diagOpNames.map((d) => DIAG_OP_LABELS[d] || d);
+        const dTxt = dLabels.length ? dLabels.slice(0, 3).join(' + ') : 'системная проверка ПК';
+        headline = dTxt.charAt(0).toUpperCase() + dTxt.slice(1);
+      } else if (hasSearch) {
+        badgeKey = 'search';
+        badgeLabel = 'Ищет';
+        headline = searchLabel || `текст по проекту (${searchOps}×)`;
+        if (tgt.search_path.length) extras.push(`в ${tgt.search_path[0]}`);
+        if (hasRead) extras.push(readLabel ? `читает ${readLabel}` : `читает ×${readOps}`);
+        if (hasBrowse && !tgt.search_path.length) extras.push(`обзор ${browseLabel || 'папок'}`);
+      } else if (hasRead) {
+        badgeKey = 'read';
+        badgeLabel = 'Читает';
+        headline = readLabel || `файлы (${readOps}×)`;
+        if (hasCheck) extras.push(`синтаксис ×${checkOps || tgt.check.length}`);
+        if (hasBrowse) extras.push(`смотрит ${browseLabel || 'папки'}`);
+        if (hasLogs) extras.push('логи MCP');
+      } else if (hasBrowse) {
+        badgeKey = 'browse';
+        badgeLabel = 'Смотрит';
+        headline = browseLabel ? `Структура ${browseLabel}` : `Список файлов (${browseOps}×)`;
+        if (hasCheck) extras.push(`синтаксис ×${checkOps || tgt.check.length}`);
+      } else if (hasCheck) {
+        badgeKey = 'check';
+        badgeLabel = 'Проверяет';
+        headline = checkLabel ? `Синтаксис ${checkLabel}` : `Синтаксис (${checkOps}×)`;
+      } else if (hasLogs) {
+        badgeKey = 'logs';
+        badgeLabel = 'Логи';
+        const hasA = Boolean(ops.activity_logs) || /\bactivity_logs\s*\(/.test(codeStr);
+        const hasS = Boolean(ops.activity_stats) || /\bactivity_stats\s*\(/.test(codeStr);
+        headline = hasA && hasS ? 'Смотрит логи и статистику MCP' : (hasS ? 'Смотрит сводку телеметрии' : 'Смотрит журнал вызовов');
+      } else if (hasNotify) {
+        badgeKey = 'notify';
+        badgeLabel = 'Готово';
+        const note = notifyTargets.find((x) => !['ok', 'warn', 'error'].includes(String(x).toLowerCase())) || '';
+        headline = note ? `Сигнал завершения: ${note}` : 'Сигнал завершения задачи';
+      } else {
+        badgeKey = 'code';
+        badgeLabel = 'Скрипт';
+        if (/\bavailable_apis\s*\(/.test(codeStr)) headline = 'Проверяет лимиты и доступные API';
+        else if (/\blist_projects\s*\(/.test(codeStr)) headline = 'Смотрит список проектов';
+        else if (tgt.comment) headline = tgt.comment;
+        else headline = it.summary || 'Выполнение скрипта';
+      }
+
+      if (hasNotify && badgeKey !== 'notify') {
+        subBadges.push('🔔');
+      }
+      const detail = extras.join(' · ');
+      return { badgeKey, badgeLabel, headline, detail, tags, subBadges };
+    }
+    function encodeB64(str) { return btoa(unescape(encodeURIComponent(str))); }
+    function decodeB64(b64) { return decodeURIComponent(escape(atob(b64))); }
+
+    function setActiveTab(tab) {
+      ui.activeTab = (tab === 'logs' || tab === 'tests') ? tab : 'folders';
+      const isFolders = ui.activeTab === 'folders';
+      const isLogs = ui.activeTab === 'logs';
+      const isTests = ui.activeTab === 'tests';
+      document.getElementById('tabFoldersBtn').classList.toggle('active', isFolders);
+      document.getElementById('tabFoldersBtn').setAttribute('aria-selected', String(isFolders));
+      document.getElementById('tabLogsBtn').classList.toggle('active', isLogs);
+      document.getElementById('tabLogsBtn').setAttribute('aria-selected', String(isLogs));
+      document.getElementById('tabTestsBtn').classList.toggle('active', isTests);
+      document.getElementById('tabTestsBtn').setAttribute('aria-selected', String(isTests));
+      document.getElementById('foldersView').style.display = isFolders ? '' : 'none';
+      document.getElementById('logsView').style.display = isLogs ? '' : 'none';
+      document.getElementById('testsView').style.display = isTests ? '' : 'none';
+      if (isLogs) {
+        ui.logUnreadCount = 0;
+        refreshLogs(true);
+        refreshTelemetryStats(true);
+      }
+      if (isTests) {
+        pollTestsStatus(false);
+      }
+      renderLogs();
+      renderTelemetrySummary();
+      renderTests();
+    }
+
+    function formatTestDuration(seconds) {
+      if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '—';
+      if (seconds < 1) return `${Math.round(seconds * 1000)} мс`;
+      return `${seconds.toFixed(2)} с`;
+    }
+
+    function scheduleTestsPoll() {
+      clearTimeout(ui.testsPollTimer);
+      if (ui.unloading) return;
+      if (ui.testsState && ui.testsState.running) {
+        ui.testsPollTimer = setTimeout(() => pollTestsStatus(true), 350);
+      }
+    }
+
+    async function pollTestsStatus(notifyOnFinish = false) {
+      if (ui.unloading) return;
+      try {
+        const st = await api('/api/tests/status');
+        const wasRunning = Boolean(ui.testsState && ui.testsState.running);
+        ui.testsState = st;
+        renderTests();
+        if (st.running) {
+          scheduleTestsPoll();
+        } else if ((wasRunning || notifyOnFinish) && st.run_id > ui.testsLastFinishedRunId && (st.result || st.error || st.cancelled)) {
+          ui.testsLastFinishedRunId = st.run_id;
+          if (st.cancelled) {
+            showToast('Прогон тестов остановлен');
+          } else if (st.error) {
+            showToast(`Ошибка запуска тестов: ${st.error}`, true);
+          } else if (st.result && st.result.ok) {
+            showToast(`Все тесты пройдены (${st.result.passed}/${st.result.total})`);
+          } else if (st.result) {
+            const probs = (st.result.failed || 0) + (st.result.errors || 0);
+            showToast(`Тесты: есть проблемы (упало ${probs})`, true);
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function startTestsRun(filters = []) {
+      setActiveTab('tests');
+      try {
+        const clean = Array.isArray(filters) ? filters.filter(Boolean) : (filters ? [String(filters)] : []);
+        const st = await api('/api/tests/run', { method: 'POST', body: { filters: clean } });
+        ui.testsState = st;
+        renderTests();
+        scheduleTestsPoll();
+      } catch (err) {
+        showToast(`Не удалось запустить тесты: ${err.message}`, true);
+      }
+    }
+
+    async function stopTestsRun() {
+      const stopBtn = document.getElementById('stopTestsBtn');
+      if (stopBtn) stopBtn.disabled = true;
+      clearTimeout(ui.testsPollTimer);
+      try {
+        const st = await api('/api/tests/stop', { method: 'POST', body: {} });
+        ui.testsState = st;
+        if (st && st.run_id) ui.testsLastFinishedRunId = st.run_id;
+        renderTests();
+        if (st && st.stopped) {
+          showToast('Прогон тестов остановлен');
+        }
+      } catch (err) {
+        showToast(`Не удалось остановить тесты: ${err.message}`, true);
+      } finally {
+        if (stopBtn) stopBtn.disabled = false;
+      }
+    }
+
+    function renderTests() {
+      const st = ui.testsState;
+      const tabBadge = document.getElementById('testsTabBadge');
+      const headerBtn = document.getElementById('headerTestsBtn');
+      const headerLbl = document.getElementById('headerTestsLabel');
+      const runAllBtn = document.getElementById('runAllTestsBtn');
+      const stopBtn = document.getElementById('stopTestsBtn');
+      const rerunBtn = document.getElementById('rerunFailedTestsBtn');
+      const copyBtn = document.getElementById('copyTestReportBtn');
+      const timePill = document.getElementById('testsTimePill');
+      const banner = document.getElementById('testsBanner');
+      const failWrap = document.getElementById('testsFailuresWrap');
+      const failList = document.getElementById('testsFailuresList');
+      const groupsList = document.getElementById('testsGroupsList');
+      if (!banner) return;
+
+      const running = Boolean(st && st.running);
+      const cancelled = Boolean(st && st.cancelled && !running);
+      const prog = st && st.progress && typeof st.progress === 'object' ? st.progress : null;
+      const res = st && st.result && typeof st.result === 'object' ? st.result : null;
+      const errMsg = st && st.error ? String(st.error) : '';
+      const liveGroups = prog && Array.isArray(prog.groups) ? prog.groups : [];
+      const liveFailures = prog && Array.isArray(prog.failures) ? prog.failures : [];
+      const groups = (running || cancelled) ? liveGroups : (res && Array.isArray(res.groups) ? res.groups : []);
+      const failures = (running || cancelled) ? liveFailures : (res && Array.isArray(res.failures) ? res.failures : []);
+      const planned = prog ? (Number(prog.planned) || 0) : 0;
+      const done = prog ? (Number(prog.done) || 0) : 0;
+      const liveProblems = prog ? ((Number(prog.failed) || 0) + (Number(prog.errors) || 0)) : 0;
+      const pct = planned > 0 ? Math.min(100, Math.round((done / planned) * 100)) : 0;
+
+      runAllBtn.disabled = running;
+      runAllBtn.textContent = running ? (planned > 0 ? `Идёт ${done}/${planned}…` : 'Выполняются…') : '▶ Запустить все';
+      if (stopBtn) {
+        stopBtn.style.display = running ? '' : 'none';
+      }
+      document.querySelectorAll('[data-test-filter]').forEach((btn) => { btn.disabled = running; });
+      if (headerLbl) headerLbl.textContent = running ? (planned > 0 ? `${done}/${planned}` : 'Тесты…') : 'Тесты';
+      if (headerBtn) headerBtn.classList.toggle('btn-primary', running);
+      if (headerBtn) headerBtn.classList.toggle('btn-secondary', !running);
+
+      // Tab badge
+      if (tabBadge) {
+        if (running) {
+          tabBadge.style.display = 'inline-flex';
+          tabBadge.className = liveProblems > 0 ? 'ws-tab-badge is-err' : 'ws-tab-badge is-running';
+          tabBadge.textContent = planned > 0 ? `${done}/${planned}` : '…';
+        } else if (cancelled) {
+          tabBadge.style.display = 'inline-flex';
+          tabBadge.className = 'ws-tab-badge is-warn';
+          tabBadge.textContent = 'СТОП';
+        } else if (errMsg) {
+          tabBadge.style.display = 'inline-flex';
+          tabBadge.className = 'ws-tab-badge is-err';
+          tabBadge.textContent = '!';
+        } else if (res && res.total > 0) {
+          tabBadge.style.display = 'inline-flex';
+          tabBadge.className = `ws-tab-badge ${res.ok ? 'is-ok' : 'is-err'}`;
+          tabBadge.textContent = res.ok ? `${res.passed}/${res.total}` : `✗ ${(res.failed || 0) + (res.errors || 0)}`;
+        } else {
+          tabBadge.style.display = 'none';
+        }
+      }
+
+      if (timePill) {
+        if (st && st.finished_at && !running) {
+          timePill.style.display = 'inline-flex';
+          timePill.textContent = `в ${st.finished_at}`;
+        } else if (running && st.started_at) {
+          timePill.style.display = 'inline-flex';
+          timePill.textContent = `старт ${st.started_at}`;
+        } else {
+          timePill.style.display = 'none';
+        }
+      }
+
+      const failedMods = [...new Set(failures.map((f) => String(f.module || '').replace(/^test_/, '')).filter(Boolean))];
+      if (rerunBtn) {
+        rerunBtn.style.display = (!running && failedMods.length > 0) ? '' : 'none';
+        rerunBtn.disabled = running;
+      }
+      if (copyBtn) {
+        copyBtn.style.display = (!running && res && res.report_text) ? '' : 'none';
+      }
+
+      // Banner
+      if (running) {
+        const hasLive = Boolean(prog);
+        const curTitle = prog && prog.current_title ? String(prog.current_title) : '';
+        const curTest = prog && prog.current_test ? String(prog.current_test) : '';
+        const pctText = !hasLive
+          ? `прошло ${st.elapsed_s || 0} с`
+          : (planned > 0
+            ? `${done} / ${planned} (${pct}%)${liveProblems > 0 ? ` · упало ${liveProblems}` : ''}`
+            : 'Поиск тестов…');
+        const curLine = !hasLive
+          ? 'Работает старый процесс окна ProjectFiles.pyw — закройте окно на 3 с и откройте заново для живого прогресса (итог всё равно появится).'
+          : (curTitle
+            ? `${curTitle}${curTest ? ` → ${curTest}` : ''} · ${st.elapsed_s || 0} с`
+            : `Поиск и запуск модулей… · ${st.elapsed_s || 0} с`);
+        banner.className = 'test-banner is-running';
+        banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-row"><div class="test-banner-title"><span class="test-spin"></span><span>Выполняются юнит-тесты…</span></div><span class="test-banner-pct">${escapeHtml(pctText)}</span></div><div class="test-progress-track"><div class="test-progress-fill${liveProblems > 0 ? ' is-err' : ''}" style="width:${planned > 0 ? pct : 6}%"></div></div><div class="test-banner-sub" title="${escapeHtml(curLine)}">${escapeHtml(curLine)}</div></div>`;
+      } else if (cancelled) {
+        const doneText = planned > 0 ? `выполнено ${done} из ${planned}` : 'отменено до старта модулей';
+        const errBit = liveProblems > 0 ? ` · упало ${liveProblems}` : '';
+        banner.className = 'test-banner is-warn';
+        banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">■ Прогон тестов остановлен — ${escapeHtml(doneText)}${escapeHtml(errBit)}</div><div class="test-banner-sub">Прошло ${escapeHtml(String(st.elapsed_s || 0))} с · нажмите «Запустить все» для нового прогона</div></div>`;
+      } else if (errMsg) {
+        banner.className = 'test-banner is-err';
+        banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">✗ Ошибка запуска тестов</div><div class="test-banner-sub">${escapeHtml(errMsg)}</div></div>`;
+      } else if (res) {
+        if (res.total === 0) {
+          banner.className = 'test-banner';
+          banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">Ни один тест не совпал с фильтром</div><div class="test-banner-sub">Нажмите «Запустить все» для полного прогона.</div></div>`;
+        } else if (res.ok) {
+          const skipBit = res.skipped ? `, пропущено ${res.skipped}` : '';
+          banner.className = 'test-banner is-ok';
+          banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">✓ ВСЁ В ПОРЯДКЕ — пройдено ${res.passed} из ${res.total}</div><div class="test-banner-sub">Время: ${escapeHtml(formatTestDuration(res.duration_s))}${escapeHtml(skipBit)} · модулей: ${groups.length}</div></div>`;
+        } else {
+          const probs = (res.failed || 0) + (res.errors || 0);
+          banner.className = 'test-banner is-err';
+          banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">✗ ЕСТЬ ПРОБЛЕМЫ — упало ${probs} из ${res.total} (пройдено ${res.passed})</div><div class="test-banner-sub">Время: ${escapeHtml(formatTestDuration(res.duration_s))} · нажмите на красный модуль ниже для деталей</div></div>`;
+        }
+      } else {
+        banner.className = 'test-banner';
+        banner.innerHTML = `<div class="test-banner-main"><div class="test-banner-title">Тесты ещё не запускались</div><div class="test-banner-sub">Нажмите «Запустить все», чтобы проверить код, поиск, Unity-мост, звук и лаунчер.</div></div>`;
+      }
+
+      // Failure cards (live during run + final)
+      if (failures.length > 0) {
+        failWrap.style.display = '';
+        failList.innerHTML = failures.map((f, idx) => {
+          const modShort = String(f.module || '').replace(/^test_/, '');
+          const frames = Array.isArray(f.project_frames) && f.project_frames.length
+            ? `<pre class="log-pre" style="max-height:110px;">${escapeHtml(f.project_frames.join('\n'))}</pre>`
+            : '';
+          const rerunHtml = !running ? `<button class="btn btn-ghost btn-xs rerun-mod-btn" type="button" data-rerun-mod="${escapeHtml(modShort)}">Повторить модуль</button>` : '';
+          return `<div class="test-fail-card"><div class="test-fail-head"><span class="test-fail-title">${idx + 1}. ${escapeHtml(f.group_title || f.module || '')} → ${escapeHtml(f.test_name || '')}</span>${rerunHtml}</div>${f.location ? `<div class="test-fail-loc">Файл: ${escapeHtml(f.location)}</div>` : ''}<div class="test-fail-reason">${escapeHtml(f.reason || '')}</div>${frames}</div>`;
+        }).join('');
+      } else {
+        failWrap.style.display = 'none';
+        failList.innerHTML = '';
+      }
+
+      // Module breakdown (live queue + running + completed)
+      if (!groups.length) {
+        groupsList.innerHTML = '';
+        return;
+      }
+      groupsList.innerHTML = groups.map((g) => {
+        const probs = (g.failed || 0) + (g.errors || 0);
+        const gState = g.state || (probs > 0 ? 'fail' : 'ok');
+        const isErr = probs > 0 || gState === 'fail';
+        const isModRunning = gState === 'running';
+        const isPending = gState === 'pending';
+        const isModCancelled = gState === 'cancelled';
+        const exp = ui.expandedTestModules.has(g.module);
+        const outcomes = Array.isArray(g.outcomes) ? g.outcomes : [];
+        const rowsArr = outcomes.map((o) => {
+          const isFail = o.status === 'fail' || o.status === 'error';
+          const markCls = isFail ? 'err' : (o.status === 'skip' ? 'skip' : 'ok');
+          const markChar = isFail ? '✗' : (o.status === 'skip' ? '–' : '✓');
+          return `<div class="test-outcome-row${isFail ? ' is-err' : ''}"><span class="test-outcome-left"><span class="test-mark ${markCls}">${markChar}</span><span class="test-outcome-name" title="${escapeHtml(o.test_name || '')}">${escapeHtml(o.test_name || '')}</span></span><span class="log-dur">${escapeHtml(String(Math.round(o.duration_ms || 0)))} ms</span></div>`;
+        });
+        if (isModRunning && g.current_test) {
+          rowsArr.push(`<div class="test-outcome-row is-running"><span class="test-outcome-left"><span class="test-spin" style="width:10px;height:10px;"></span><span class="test-outcome-name">${escapeHtml(g.current_test)}</span></span><span class="log-dur">идёт…</span></div>`);
+        }
+        const badgeCls = isModRunning ? 'running' : (isModCancelled ? 'cancelled' : (isPending ? 'pending' : (isErr ? 'err' : 'ok')));
+        const badgeHtml = isModRunning
+          ? '<span class="test-spin" style="width:9px;height:9px;border-width:1.6px;"></span><span>ИДЁТ</span>'
+          : (isModCancelled ? 'СТОП' : (isPending ? 'ОЧЕРЕДЬ' : (isErr ? 'СБОЙ' : 'ОК')));
+        const totalForMod = g.total || g.planned || 0;
+        const doneForMod = (g.passed || 0) + probs + (g.skipped || 0);
+        const cntText = isPending
+          ? `0/${totalForMod}`
+          : ((isModRunning || isModCancelled)
+            ? `${doneForMod}/${totalForMod}${probs > 0 ? ` · упало ${probs}` : ''}`
+            : (isErr ? `${g.passed}/${totalForMod} · упало ${probs}` : `${g.passed}/${totalForMod}${g.skipped ? ` (проп. ${g.skipped})` : ''}`));
+        const curSub = isModRunning && g.current_test
+          ? `<span class="test-group-cur">→ ${escapeHtml(g.current_test)}</span>`
+          : `<span class="mod-sub">${escapeHtml(g.module)}</span>`;
+        const durTxt = typeof g.duration_s === 'number' ? formatTestDuration(g.duration_s) : (isModRunning ? '…' : '—');
+        const cardCls = isModRunning ? ' is-running' : (isPending ? ' is-pending' : (isErr ? ' is-err' : ''));
+        return `<article class="test-group-card${cardCls}${exp ? ' expanded' : ''}" data-test-mod="${escapeHtml(g.module)}"><button class="test-group-head" type="button" aria-expanded="${exp}"><span class="test-group-badge ${badgeCls}">${badgeHtml}</span><span class="test-group-title">${escapeHtml(g.title || g.module)}${curSub}</span><span class="test-group-count${isErr ? ' err' : ''}">${escapeHtml(cntText)}</span><span class="test-group-dur">${escapeHtml(durTxt)}</span></button><div class="test-group-body">${rowsArr.join('') || '<div class="setting-desc">Ожидает запуска…</div>'}</div></article>`;
+      }).join('');
+    }
+
+    function formatCompactMs(ms) {
+      if (typeof ms !== 'number' || !Number.isFinite(ms)) return '—';
+      if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
+      return `${Math.round(ms * 10) / 10} ms`;
+    }
+
+    async function refreshTelemetryStats(force = false) {
+      if (ui.telemetryInFlight || ui.unloading) return;
+      const now = Date.now();
+      if (!force && (now - ui.lastTelemetryFetchAt) < 6000) return;
+      ui.telemetryInFlight = true;
+      try {
+        const params = new URLSearchParams({ last_n: '500' });
+        if (ui.telemetryRange === '24h') params.set('since_hours', '24');
+        else if (ui.telemetryRange === '1h') params.set('since_hours', '1');
+        ui.telemetryStats = await api(`/api/telemetry-stats?${params.toString()}`);
+        ui.lastTelemetryFetchAt = Date.now();
+        renderTelemetrySummary();
+      } catch (_) {
+      } finally {
+        ui.telemetryInFlight = false;
+      }
+    }
+
+    function renderTelemetrySummary() {
+      const bar = document.getElementById('telemetrySummaryBar');
+      if (!bar) return;
+      const s = ui.telemetryStats;
+      if (!s || (!s.analyzed && !s.total_in_file)) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+      }
+      bar.style.display = '';
+      const rangeLabels = [
+        ['all', 'Все'],
+        ['24h', '24ч'],
+        ['1h', '1ч'],
+      ];
+      const rangeHtml = rangeLabels.map(([id, label]) => {
+        const active = ui.telemetryRange === id ? ' active' : '';
+        return `<button class="tel-range-btn${active}" type="button" data-tel-range="${id}">${label}</button>`;
+      }).join('');
+      const srcLabel = s.source === 'telemetry' ? 'архив' : (s.source === 'activity_fallback' ? 'лента' : 'пусто');
+      const headHtml = `<div class="tel-summary-head"><span class="tel-summary-title">Сводка телеметрии <span class="tel-summary-source">${escapeHtml(srcLabel)} · ${s.analyzed || 0} / ${s.total_in_file || 0}</span></span><div class="tel-range-chips" role="group" aria-label="Период статистики">${rangeHtml}</div></div>`;
+
+      if (!s.analyzed) {
+        bar.innerHTML = `${headHtml}<div class="setting-desc" style="font-size:11.5px;">За выбранный период вызовов нет.</div>`;
+        return;
+      }
+
+      const uLogErrs = s.unity_logical_errors && typeof s.unity_logical_errors === 'object' ? s.unity_logical_errors : null;
+      const uErrCalls = uLogErrs && typeof uLogErrs.calls === 'number' ? uLogErrs.calls : 0;
+      const errRate = typeof s.effective_error_rate_pct === 'number'
+        ? s.effective_error_rate_pct
+        : (typeof s.error_rate_pct === 'number' ? s.error_rate_pct : 0);
+      const errCls = errRate >= 10 ? 'is-err' : (errRate > 0 ? 'is-warn' : 'is-good');
+      const errCardCls = errRate >= 10 ? ' is-err' : (errRate > 0 ? ' is-warn' : '');
+      const errSubTxt = uErrCalls > 0
+        ? `${s.error_count || 0} ош. + ${uErrCalls} Unity из ${s.analyzed}`
+        : `${s.error_count || 0} из ${s.analyzed} вызовов`;
+      const rcDur = (s.duration_ms && s.duration_ms.run_code && s.duration_ms.run_code.count > 0)
+        ? s.duration_ms.run_code
+        : (s.duration_ms ? s.duration_ms.overall : null);
+      const p50Txt = rcDur ? formatCompactMs(rcDur.p50) : '—';
+      const p90Txt = rcDur ? formatCompactMs(rcDur.p90) : '—';
+      const maxTxt = rcDur ? formatCompactMs(rcDur.max) : '—';
+      const wasted = s.wasted_turns || {};
+      const retryCalls = wasted.retry_calls || 0;
+      const retryPct = typeof wasted.retry_pct === 'number' ? wasted.retry_pct : 0;
+      const wastedCls = retryPct >= 10 ? 'is-warn' : (retryCalls > 0 ? '' : 'is-good');
+      const wastedCardCls = retryPct >= 10 ? ' is-warn' : '';
+
+      const tTotals = s.timings_ms_totals || {};
+      const tShare = tTotals.share_pct || {};
+      const tKeys = ['fs', 'unity', 'diag', 'sandbox'].filter((k) => typeof tTotals[k] === 'number' && tTotals[k] > 0);
+      let timingCardInner = '<span class="tel-kpi-val">—</span><span class="tel-kpi-sub">нет разбивки</span>';
+      if (tKeys.length) {
+        const totalSum = tKeys.reduce((acc, k) => acc + tTotals[k], 0);
+        const segs = tKeys.map((k) => {
+          const pct = Math.max(2, (tTotals[k] / totalSum) * 100);
+          return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${formatCompactMs(tTotals[k])} (${tShare[k] || 0}%)"></span>`;
+        }).join('');
+        const dominant = [...tKeys].sort((a, b) => tTotals[b] - tTotals[a])[0];
+        const subBits = tKeys.slice(0, 3).map((k) => `${TIMING_LABELS[k]} ${Math.round(tShare[k] || 0)}%`).join(' · ');
+        timingCardInner = `<span class="tel-kpi-val" style="font-size:12.5px;">${TIMING_LABELS[dominant]} ${Math.round(tShare[dominant] || 0)}%</span><div class="log-timing-bar">${segs}</div><span class="tel-kpi-sub" title="${escapeHtml(subBits)}">${escapeHtml(subBits)}</span>`;
+      }
+
+      const kpiHtml = `<div class="tel-kpi-grid">`
+        + `<div class="tel-kpi-card${errCardCls}"><span class="tel-kpi-label">Ошибки (Error rate)</span><span class="tel-kpi-val ${errCls}">${errRate}%</span><span class="tel-kpi-sub">${errSubTxt}</span></div>`
+        + `<div class="tel-kpi-card"><span class="tel-kpi-label">Скорость p50 / p90</span><span class="tel-kpi-val">${escapeHtml(p50Txt)} / ${escapeHtml(p90Txt)}</span><span class="tel-kpi-sub">max ${escapeHtml(maxTxt)}</span></div>`
+        + `<div class="tel-kpi-card${wastedCardCls}"><span class="tel-kpi-label">Повторы (Wasted)</span><span class="tel-kpi-val ${wastedCls}">${retryCalls} (${retryPct}%)</span><span class="tel-kpi-sub">ош. ${escapeHtml(formatCompactMs(wasted.error_ms || 0))} · повт. ${escapeHtml(formatCompactMs(wasted.retry_ms || 0))}</span></div>`
+        + `<div class="tel-kpi-card"><span class="tel-kpi-label">Подсистемы</span>${timingCardInner}</div>`
+        + `</div>`;
+
+      const footRows = [];
+      const topOps = Array.isArray(s.top_ops_by_time) ? s.top_ops_by_time.slice(0, 5) : [];
+      if (topOps.length) {
+        const opPills = topOps.map((op) => `<button class="log-op-pill tel-click-chip" type="button" data-tel-search="${escapeHtml(op.op)}" title="Нажмите для фильтрации · ${escapeHtml(op.op)}: ${op.n}×, avg ${op.avg_ms} ms, max ${op.max_ms} ms"><span>${escapeHtml(op.op)}</span><span class="op-cnt">×${op.n}</span><span class="op-ms">${escapeHtml(formatCompactMs(op.total_ms))}</span></button>`).join('');
+        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Топ операций:</span>${opPills}</div>`);
+      }
+      const topErrs = Array.isArray(s.top_error_codes) ? s.top_error_codes.slice(0, 4) : [];
+      if (topErrs.length) {
+        const errPills = topErrs.map((er) => `<button class="log-meta-badge badge-errcode tel-click-chip" type="button" data-tel-search="${escapeHtml(er.code)}" title="${escapeHtml(er.sample_error || er.code)}">${escapeHtml(er.code)} ×${er.count}</button>`).join('');
+        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Топ ошибок:</span>${errPills}</div>`);
+      }
+      bar.innerHTML = headHtml + kpiHtml + footRows.join('');
+    }
+
+    async function refreshLogs(silent = true) {
+      if ((ui.logPaused && silent) || ui.logsInFlight || ui.unloading) return;
+      ui.logsInFlight = true;
+      let hadUpdates = false;
+      try {
+        const after = ui.logLastId > 0 ? ui.logLastId : 0;
+        const payload = await api(`/api/logs?after=${after}&limit=200`);
+        const incoming = Array.isArray(payload.entries) ? payload.entries : [];
+        if (payload.reset) {
+          ui.logEntries = incoming;
+          hadUpdates = true;
+        } else if (incoming.length > 0) {
+          const seen = new Set(ui.logEntries.map((x) => x.id));
+          const fresh = incoming.filter((x) => !seen.has(x.id));
+          if (fresh.length > 0) {
+            ui.logEntries = [...ui.logEntries, ...fresh].slice(-400);
+            if (ui.activeTab !== 'logs') ui.logUnreadCount += fresh.length;
+            hadUpdates = true;
+          }
+        }
+        if (typeof payload.last_id === 'number' && payload.last_id >= 0) ui.logLastId = payload.last_id;
+        renderLogs();
+        if (!silent || (hadUpdates && ui.activeTab === 'logs')) {
+          refreshTelemetryStats(!silent);
+        }
+        if (!silent) showToast('Логи обновлены');
+      } catch (err) {
+        if (!silent) showToast(err.message, true);
+      } finally {
+        ui.logsInFlight = false;
+      }
+    }
+
+    const TIMING_LABELS = { fs: 'FS', unity: 'Unity', diag: 'Diag', sandbox: 'Sandbox' };
+
+    function formatCompactBytes(bytes) {
+      if (typeof bytes !== 'number' || bytes < 0) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function renderTelemetryBlock(item) {
+      const timings = item.timings_ms && typeof item.timings_ms === 'object' ? item.timings_ms : null;
+      const ops = item.ops && typeof item.ops === 'object' ? item.ops : null;
+      const projects = Array.isArray(item.projects) ? item.projects.filter(Boolean) : [];
+      const stats = item.stats && typeof item.stats === 'object' ? item.stats : null;
+      const payload = item.payload && typeof item.payload === 'object' ? item.payload : null;
+      const truncs = item.truncations && typeof item.truncations === 'object' ? item.truncations : null;
+      const unityErrors = Array.isArray(item.unity_errors) ? item.unity_errors : [];
+      const errDetail = item.error_detail && typeof item.error_detail === 'object' ? item.error_detail : null;
+      const hasAny = Boolean(
+        timings || (ops && Object.keys(ops).length) || projects.length || stats || payload ||
+        (truncs && Object.keys(truncs).length) || unityErrors.length || item.error_code || item.retry_of || item.session_id
+      );
+      if (!hasAny) return '';
+
+      const inner = [];
+
+      // 1. Timings bar + subsystem legend
+      if (timings) {
+        const keys = ['fs', 'unity', 'diag', 'sandbox'].filter((k) => typeof timings[k] === 'number' && timings[k] > 0);
+        const totalT = keys.reduce((acc, k) => acc + timings[k], 0);
+        if (totalT > 0) {
+          const segs = keys.map((k) => {
+            const pct = Math.max(2, (timings[k] / totalT) * 100);
+            return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${timings[k]} ms"></span>`;
+          }).join('');
+          const legend = keys.map((k) => {
+            const share = Math.round((timings[k] / totalT) * 100);
+            return `<span class="log-tel-chip"><span class="log-timing-dot t-${k}"></span>${TIMING_LABELS[k]} <strong>${timings[k]} ms</strong> (${share}%)</span>`;
+          }).join('');
+          inner.push(`<div class="log-timing-bar" aria-label="Разбивка времени по подсистемам">${segs}</div><div class="log-tel-row">${legend}</div>`);
+        }
+      }
+
+      // 2. Context chips: projects, retry_of, error_code/detail, stats, payload, truncations
+      const chips = [];
+      if (item.tool) {
+        chips.push(`<span class="log-tel-chip">инструмент: <strong>${escapeHtml(item.tool)}</strong></span>`);
+      }
+      if (projects.length) {
+        chips.push(`<span class="log-tel-chip">проекты: <strong>${escapeHtml(projects.join(', '))}</strong></span>`);
+      }
+      if (item.retry_of) {
+        chips.push(`<span class="log-tel-chip warn">↻ повтор после #${escapeHtml(String(item.retry_of))}</span>`);
+      }
+      if (item.error_code) {
+        const extra = errDetail && Object.keys(errDetail).length
+          ? ' · ' + Object.entries(errDetail).map(([k, v]) => `${k}=${v}`).join(', ')
+          : '';
+        const etype = item.error_type ? `${item.error_type} / ` : '';
+        chips.push(`<span class="log-tel-chip err">${escapeHtml(etype)}${escapeHtml(item.error_code)}${escapeHtml(extra)}</span>`);
+      }
+      if (stats) {
+        const bits = [];
+        if (typeof stats.io_calls === 'number' && stats.io_calls > 0) bits.push(`io ${stats.io_calls}`);
+        if (typeof stats.write_ops === 'number' && stats.write_ops > 0) bits.push(`запись ${stats.write_ops}`);
+        if (typeof stats.unity_calls === 'number' && stats.unity_calls > 0) bits.push(`unity ${stats.unity_calls}`);
+        if (typeof stats.diag_calls === 'number' && stats.diag_calls > 0) bits.push(`diag ${stats.diag_calls}`);
+        if (typeof stats.read_bytes === 'number' && stats.read_bytes > 0) bits.push(`чтение ${formatCompactBytes(stats.read_bytes)}`);
+        if (typeof stats.search_bytes === 'number' && stats.search_bytes > 0) bits.push(`поиск ${formatCompactBytes(stats.search_bytes)}`);
+        if (typeof stats.steps === 'number' && stats.steps > 0) bits.push(`шаги ${stats.steps}`);
+        if (bits.length) chips.push(`<span class="log-tel-chip">${escapeHtml(bits.join(' · '))}</span>`);
+      }
+      if (payload) {
+        const pbits = [];
+        if (payload.code_chars > 0) pbits.push(`код ${payload.code_chars}`);
+        if (payload.ast_nodes > 0) pbits.push(`AST ${payload.ast_nodes}`);
+        if (payload.output_chars > 0) pbits.push(`вывод ${payload.output_chars}`);
+        if (payload.stdout_chars > 0) pbits.push(`stdout ${payload.stdout_chars}`);
+        if (pbits.length) chips.push(`<span class="log-tel-chip">${escapeHtml(pbits.join(' · '))}</span>`);
+      }
+      if (truncs && Object.keys(truncs).length) {
+        const ttxt = Object.entries(truncs).map(([k, v]) => `${k} ×${v}`).join(', ');
+        chips.push(`<span class="log-tel-chip warn">✂ усечено: ${escapeHtml(ttxt)}</span>`);
+      }
+      if (unityErrors.length) {
+        unityErrors.slice(0, 4).forEach((ue) => {
+          const label = `${ue.tool || 'unity'} [${ue.kind || 'err'}]: ${ue.message || ''}`;
+          chips.push(`<span class="log-tel-chip err" title="${escapeHtml(label)}">Unity ERR · ${escapeHtml(label.slice(0, 96))}</span>`);
+        });
+      }
+      if (item.session_id) {
+        chips.push(`<span class="log-tel-chip">сессия ${escapeHtml(item.session_id)}</span>`);
+      }
+      if (chips.length) {
+        inner.push(`<div class="log-tel-row">${chips.join('')}</div>`);
+      }
+
+      // 3. Per-operation breakdown (ops)
+      if (ops && Object.keys(ops).length) {
+        const sortedOps = Object.entries(ops)
+          .filter(([, v]) => v && typeof v === 'object' && v.n > 0)
+          .sort((a, b) => (b[1].ms || 0) - (a[1].ms || 0))
+          .slice(0, 12);
+        if (sortedOps.length) {
+          const opPills = sortedOps.map(([name, info]) => {
+            const maxNote = info.n > 1 && typeof info.max_ms === 'number' ? ` (max ${info.max_ms} ms)` : '';
+            return `<span class="log-op-pill" title="${escapeHtml(name)}: ${info.n}× · ${info.ms} ms${maxNote}"><span>${escapeHtml(name)}</span><span class="op-cnt">×${info.n}</span><span class="op-ms">${info.ms} ms</span></span>`;
+          }).join('');
+          inner.push(`<div><div class="log-block-label" style="margin-bottom:4px;">Операции</div><div class="log-ops-grid">${opPills}</div></div>`);
+        }
+      }
+
+      if (!inner.length) return '';
+      return `<div><div class="log-block-head"><span class="log-block-label">Телеметрия</span></div><div class="log-tel-card">${inner.join('')}</div></div>`;
+    }
+
+    function renderLogDetails(item) {
+      const blocks = [];
+      const telHtml = renderTelemetryBlock(item);
+      if (telHtml) blocks.push(telHtml);
+      const args = item.args && typeof item.args === 'object' ? item.args : {};
+      const codeSnippet = typeof args.code === 'string' ? args.code : null;
+      const otherArgs = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'code'));
+      if (codeSnippet !== null) {
+        blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Код скрипта</span><button class="btn btn-ghost btn-xs copy-log-part" type="button" data-copy-b64="${encodeB64(codeSnippet)}">Копировать код</button></div><pre class="log-pre">${escapeHtml(codeSnippet)}</pre></div>`);
+      }
+      if (Object.keys(otherArgs).length > 0) {
+        const pretty = JSON.stringify(otherArgs, null, 2);
+        blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Аргументы</span><button class="btn btn-ghost btn-xs copy-log-part" type="button" data-copy-b64="${encodeB64(pretty)}">Копировать</button></div><pre class="log-pre">${escapeHtml(pretty)}</pre></div>`);
+      }
+      if (item.error) {
+        const errCodePill = item.error_code ? `<span class="log-meta-badge badge-errcode">${escapeHtml(item.error_code)}</span>` : '';
+        blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Ошибка</span>${errCodePill}</div><pre class="log-pre err-box">${escapeHtml(item.error)}</pre></div>`);
+      } else if (item.result_preview) {
+        blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Результат</span><button class="btn btn-ghost btn-xs copy-log-part" type="button" data-copy-b64="${encodeB64(item.result_preview)}">Копировать</button></div><pre class="log-pre">${escapeHtml(item.result_preview)}</pre></div>`);
+      }
+      return blocks.length ? blocks.join('') : '<div class="setting-desc">Дополнительных данных нет.</div>';
+    }
+
+    function renderLogs() {
+      const badge = document.getElementById('logsCountBadge');
+      const statsPill = document.getElementById('logsStatsPill');
+      const feed = document.getElementById('logFeed');
+      if (badge) {
+        const hasNew = ui.logUnreadCount > 0 && ui.activeTab !== 'logs';
+        badge.textContent = hasNew ? `+${ui.logUnreadCount}` : String(ui.logEntries.length);
+        badge.classList.toggle('has-new', hasNew);
+      }
+      if (statsPill) {
+        const errCnt = ui.logEntries.filter((x) => x.status === 'error').length;
+        const retryCnt = ui.logEntries.filter((x) => Boolean(x.retry_of)).length;
+        const bits = [`${ui.logEntries.length} записей`];
+        if (errCnt > 0) bits.push(`${errCnt} ош.`);
+        if (retryCnt > 0) bits.push(`${retryCnt} повт.`);
+        statsPill.textContent = bits.join(' · ');
+      }
+      if (!feed) return;
+      const q = ui.logSearch.trim().toLowerCase();
+      const described = ui.logEntries.map((it) => ({ it, act: describeLogActivity(it) }));
+      const filtered = described.filter(({ it, act }) => {
+        if (ui.logFilter === 'error' && it.status !== 'error' && !(Array.isArray(it.unity_errors) && it.unity_errors.length)) return false;
+        if (ui.logFilter !== 'all' && ui.logFilter !== 'error') {
+          if (!act.tags.has(ui.logFilter) && it.category !== ui.logFilter) return false;
+        }
+        if (!q) return true;
+        const hay = [
+          act.badgeLabel || '',
+          act.headline || '',
+          act.detail || '',
+          it.tool || '',
+          it.summary || '',
+          Array.isArray(it.projects) ? it.projects.join(' ') : '',
+          it.error_code || '',
+          it.error_type || '',
+          it.ops && typeof it.ops === 'object' ? Object.keys(it.ops).join(' ') : '',
+          it.targets && typeof it.targets === 'object' ? JSON.stringify(it.targets) : '',
+          Array.isArray(it.unity_errors) ? it.unity_errors.map((u) => `unity_logical:${u.kind || ''} ${u.tool || ''} ${u.message || ''}`).join(' ') : '',
+          it.retry_of ? `retry #${it.retry_of}` : '',
+          JSON.stringify(it.args || {}),
+          it.result_preview || '',
+          it.error || '',
+        ].join('\n').toLowerCase();
+        return hay.includes(q);
+      });
+      if (!filtered.length) {
+        feed.innerHTML = `<div class="log-empty">${ui.logEntries.length === 0 ? 'Записей пока нет. Вызовы инструментов ИИ появятся здесь.' : 'Нет записей по текущему фильтру.'}</div>`;
+        return;
+      }
+      feed.innerHTML = [...filtered].reverse().map(({ it, act }) => {
+        const exp = ui.expandedLogIds.has(it.id);
+        const st = it.status || 'ok';
+        const dur = typeof it.duration_ms === 'number' ? `${it.duration_ms} ms` : '';
+        const inlineBadges = [];
+        if (Array.isArray(it.projects) && it.projects.length) {
+          it.projects.slice(0, 2).forEach((p) => {
+            inlineBadges.push(`<span class="log-meta-badge badge-project" title="Проект: ${escapeHtml(p)}">${escapeHtml(p)}</span>`);
+          });
+          if (it.projects.length > 2) {
+            inlineBadges.push(`<span class="log-meta-badge badge-project" title="${escapeHtml(it.projects.join(', '))}">+${it.projects.length - 2}</span>`);
+          }
+        }
+        if (Array.isArray(act.subBadges) && act.subBadges.length) {
+          act.subBadges.forEach((sb) => {
+            const txt = sb === '🔔' ? '🔔' : `+${sb}`;
+            const ttl = sb === '🔔' ? ' title="Отправлен звуковой сигнал notify_done()"' : '';
+            inlineBadges.push(`<span class="log-meta-badge badge-subact"${ttl}>${escapeHtml(txt)}</span>`);
+          });
+        }
+        if (it.retry_of) {
+          inlineBadges.push(`<span class="log-meta-badge badge-retry" title="Повтор после ошибки #${escapeHtml(String(it.retry_of))}">↻ #${escapeHtml(String(it.retry_of))}</span>`);
+        }
+        if (it.error_code) {
+          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="Код ошибки: ${escapeHtml(it.error_code)}">${escapeHtml(it.error_code)}</span>`);
+        } else if (Array.isArray(it.unity_errors) && it.unity_errors.length) {
+          const uTitle = it.unity_errors.map((u) => `${u.tool || 'unity'} [${u.kind || 'err'}]: ${u.message || ''}`).join('\n');
+          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="${escapeHtml(uTitle)}">Unity ERR${it.unity_errors.length > 1 ? ` ×${it.unity_errors.length}` : ''}</span>`);
+        }
+        if (it.truncations && typeof it.truncations === 'object' && Object.keys(it.truncations).length) {
+          const tTitle = Object.entries(it.truncations).map(([k, v]) => `${k} ×${v}`).join(', ');
+          inlineBadges.push(`<span class="log-meta-badge badge-trunc" title="Усечено: ${escapeHtml(tTitle)}">✂</span>`);
+        }
+        const summaryTitle = `${act.badgeLabel}: ${act.headline}${act.detail ? ' · ' + act.detail : ''} (${it.tool || 'tool'})`;
+        const summaryHtml = `<span class="log-act-main">${escapeHtml(act.headline || '')}</span>${act.detail ? ` <span class="log-act-sub">· ${escapeHtml(act.detail)}</span>` : ''}`;
+        return `<article class="log-item status-${escapeHtml(st)}${exp ? ' expanded' : ''}" data-log-id="${it.id}"><button class="log-item-head" type="button" aria-expanded="${exp}"><span class="log-time">${escapeHtml(it.time || '')}</span><span class="log-cat cat-${escapeHtml(act.badgeKey)}" title="Инструмент: ${escapeHtml(it.tool || '')}">${escapeHtml(act.badgeLabel)}</span><span class="log-main-line">${inlineBadges.join('')}<span class="log-summary" title="${escapeHtml(summaryTitle)}">${summaryHtml}</span></span><span class="log-status st-${escapeHtml(st)}">${escapeHtml(LOG_ST_LABELS[st] || st.toUpperCase())}</span><span class="log-dur">${escapeHtml(dur)}</span></button><div class="log-details">${renderLogDetails(it)}</div></article>`;
+      }).join('');
+    }
+
+    async function refreshState(silent = true) {
+      if (ui.busy || ui.stateInFlight || ui.unloading) return;
+      ui.stateInFlight = true;
+      try {
+        const fresh = await api('/api/state');
+        ui.data = fresh;
+        renderAll();
+        if (!silent) showToast('Статус обновлён');
+      } catch (err) {
+        if (!silent) showToast(err.message, true);
+      } finally {
+        ui.stateInFlight = false;
+      }
+    }
+
+    async function sendPing() {
+      if (ui.pingInFlight || ui.unloading) return;
+      ui.pingInFlight = true;
+      try {
+        await api('/api/ping', { method: 'POST' });
+      } catch (_) {
+      } finally {
+        ui.pingInFlight = false;
+      }
+    }
+
+    /* =========================================================
+       EVENT LISTENERS
+       ========================================================= */
+    document.getElementById('primaryActionBtn').addEventListener('click', applyOrRestartServer);
+    document.getElementById('applyChangesInlineBtn').addEventListener('click', applyOrRestartServer);
+    document.getElementById('stopBtn').addEventListener('click', stopServer);
+
+    document.getElementById('resetChangesBtn').addEventListener('click', async () => {
+      if (ui.busy) return;
+      try {
+        ui.data = await api('/api/reset', { method: 'POST' });
+        renderAll();
+        showToast('Несохранённые изменения сброшены');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('themeToggleBtn').addEventListener('click', async () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyThemeDom(next);
+      if (ui.data) ui.data.theme = next;
+      try {
+        await api('/api/theme', { method: 'POST', body: { theme: next } });
+      } catch (_err) {}
+    });
+
+    // Presets form
+    const presetForm = document.getElementById('presetForm');
+    const presetNameInput = document.getElementById('presetNameInput');
+
+    document.getElementById('openPresetFormBtn').addEventListener('click', () => {
+      presetForm.classList.toggle('open');
+      if (presetForm.classList.contains('open')) {
+        const roots = ui.data ? ui.data.draft.roots : [];
+        const names = roots.map(folderName);
+        presetNameInput.value = names.length <= 2
+          ? names.join(' + ')
+          : `${names[0]} + ${names[1]} (+${names.length - 2})`;
+        presetNameInput.focus();
+        presetNameInput.select();
+      }
+    });
+
+    async function saveNewPreset() {
+      const name = presetNameInput.value.trim();
+      if (!name) {
+        showToast('Введите название пресета', true);
+        return;
+      }
+      try {
+        ui.data = await api('/api/presets/upsert', {
+          method: 'POST',
+          body: { name, roots: ui.data.draft.roots },
+        });
+        presetForm.classList.remove('open');
+        renderAll();
+        showToast(`Пресет «${name}» сохранён`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('savePresetBtn').addEventListener('click', saveNewPreset);
+    presetNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') saveNewPreset();
+      if (e.key === 'Escape') presetForm.classList.remove('open');
+    });
+
+    // Read-only, Code Mode & Unity toggles
+    document.getElementById('readOnlyToggle').addEventListener('change', (e) => {
+      saveDraft({ read_only: e.target.checked });
+    });
+
+    document.getElementById('codeModeToggle').addEventListener('change', (e) => {
+      saveDraft({ code_mode: e.target.checked });
+    });
+
+    document.getElementById('diagnosticModeToggle').addEventListener('change', (e) => {
+      saveDraft({ diagnostic_mode: e.target.checked });
+    });
+
+    document.getElementById('unityToggle').addEventListener('change', (e) => {
+      const enabled = e.target.checked;
+      const url = document.getElementById('unityUrlInput').value.trim() || ui.data.default_unity_url;
+      saveDraft({ unity_enabled: enabled, unity_url: url });
+    });
+
+    document.getElementById('unityUrlInput').addEventListener('input', (e) => {
+      const url = e.target.value;
+      clearTimeout(ui.unityTimer);
+      ui.unityTimer = setTimeout(() => {
+        if (ui.data && ui.data.draft.unity_enabled) {
+          saveDraft({ unity_enabled: true, unity_url: url });
+        }
+      }, 260);
+    });
+
+    // Completion Sound Notifications
+    document.getElementById('notifySoundToggle').addEventListener('change', (e) => {
+      const style = document.getElementById('notifyStyleSelect').value || 'chime';
+      const idle = parseInt(document.getElementById('notifyIdleSelect').value, 10) || 15;
+      saveDraft({ notify_sound: e.target.checked, notify_style: style, notify_idle_seconds: idle });
+    });
+
+    document.getElementById('notifyStyleSelect').addEventListener('change', (e) => {
+      const enabled = document.getElementById('notifySoundToggle').checked;
+      const idle = parseInt(document.getElementById('notifyIdleSelect').value, 10) || 15;
+      saveDraft({ notify_sound: enabled, notify_style: e.target.value, notify_idle_seconds: idle });
+    });
+
+    document.getElementById('notifyIdleSelect').addEventListener('change', (e) => {
+      const enabled = document.getElementById('notifySoundToggle').checked;
+      const style = document.getElementById('notifyStyleSelect').value || 'chime';
+      const idle = parseInt(e.target.value, 10) || 15;
+      saveDraft({ notify_sound: enabled, notify_style: style, notify_idle_seconds: idle });
+    });
+
+    async function triggerTestSound(kind) {
+      const style = document.getElementById('notifyStyleSelect').value || 'chime';
+      try {
+        const res = await api('/api/sound/test', { method: 'POST', body: { style, kind } });
+        if (res && res.played) {
+          showToast(kind === 'error' ? 'Звук ошибки воспроизведён' : 'Звук завершения воспроизведён');
+        } else {
+          showToast('Звук недоступен на этой системе', true);
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('testSoundOkBtn').addEventListener('click', () => triggerTestSound('ok'));
+    document.getElementById('testSoundErrBtn').addEventListener('click', () => triggerTestSound('error'));
+
+    // Gemini Connection
+    document.getElementById('funnelBadge').addEventListener('click', () => refreshState(false));
+
+    document.getElementById('copyUrlBtn').addEventListener('click', () => {
+      if (ui.data && ui.data.draft.url) {
+        copyText(ui.data.draft.url, 'Адрес /mcp скопирован');
+      }
+    });
+
+    document.getElementById('openGeminiBtn').addEventListener('click', async () => {
+      try {
+        await api('/api/open-gemini', { method: 'POST' });
+        showToast('Открытие Gemini Desktop…');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    // Add Folder: native Windows browse dialog + manual input bar
+    const addFolderBar = document.getElementById('addFolderBar');
+    const newFolderInput = document.getElementById('newFolderInput');
+
+    document.getElementById('browseFolderBtn').addEventListener('click', async () => {
+      if (ui.busy) return;
+      try {
+        const res = await api('/api/browse', { method: 'POST' });
+        ui.data = res.state;
+        renderAll();
+        if (!res.cancelled) {
+          showToast(
+            res.already_active
+              ? `Папка ${folderName(res.path)} уже активна`
+              : `Добавлена папка ${folderName(res.path)}`
+          );
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('toggleManualPathBtn').addEventListener('click', () => {
+      addFolderBar.classList.toggle('open');
+      if (addFolderBar.classList.contains('open')) {
+        newFolderInput.value = '';
+        newFolderInput.focus();
+      }
+    });
+
+    document.getElementById('cancelAddFolderBtn').addEventListener('click', () => {
+      addFolderBar.classList.remove('open');
+    });
+
+    async function submitManualFolder() {
+      const raw = newFolderInput.value.trim();
+      if (!raw) return;
+      try {
+        const res = await api('/api/folders/add', { method: 'POST', body: { path: raw } });
+        ui.data = res.state;
+        addFolderBar.classList.remove('open');
+        renderAll();
+        showToast(
+          res.already_active
+            ? `Папка ${folderName(res.path)} уже активна`
+            : `Добавлена папка ${folderName(res.path)}`
+        );
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('confirmAddFolderBtn').addEventListener('click', submitManualFolder);
+    newFolderInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitManualFolder();
+      if (e.key === 'Escape') addFolderBar.classList.remove('open');
+    });
+
+    document.getElementById('clearActiveBtn').addEventListener('click', async () => {
+      if (ui.busy) return;
+      await saveDraft({ roots: [] });
+      showToast('Список активных папок очищен');
+    });
+
+    // History Search, Filters & Prune
+    document.getElementById('historySearchInput').addEventListener('input', (e) => {
+      ui.searchQuery = e.target.value;
+      renderHistory();
+    });
+
+    document.querySelectorAll('.filter-chips .chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chips .chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        ui.historyFilter = chip.getAttribute('data-filter');
+        renderHistory();
+      });
+    });
+
+    document.getElementById('pruneHistoryBtn').addEventListener('click', async () => {
+      if (ui.busy) return;
+      try {
+        const res = await api('/api/history/prune', { method: 'POST' });
+        ui.data = res.state;
+        renderAll();
+        showToast(`Удалено недоступных путей: ${res.removed}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    // Pairing Modal
+    const pairingModal = document.getElementById('pairingModal');
+    const closeModal = () => pairingModal.classList.remove('open');
+
+    document.getElementById('pairingBtn').addEventListener('click', async () => {
+      await refreshState(true);
+      pairingModal.classList.add('open');
+    });
+    document.getElementById('closePairingModalBtn').addEventListener('click', closeModal);
+    document.getElementById('closePairingFooterBtn').addEventListener('click', closeModal);
+    pairingModal.addEventListener('click', (e) => {
+      if (e.target === pairingModal) closeModal();
+    });
+    document.getElementById('copyPairingBtn').addEventListener('click', () => {
+      if (ui.data && ui.data.server.pairing_code) {
+        copyText(ui.data.server.pairing_code, 'Одноразовый код скопирован');
+      }
+    });
+    document.getElementById('copyPairingUrlBtn').addEventListener('click', () => {
+      if (ui.data && ui.data.draft.url) {
+        copyText(ui.data.draft.url, 'Адрес /mcp скопирован');
+      }
+    });
+
+
+    document.getElementById('tabFoldersBtn').addEventListener('click', () => setActiveTab('folders'));
+    document.getElementById('tabLogsBtn').addEventListener('click', () => setActiveTab('logs'));
+    document.getElementById('tabTestsBtn').addEventListener('click', () => setActiveTab('tests'));
+    document.getElementById('headerTestsBtn').addEventListener('click', () => {
+      if (ui.testsState && ui.testsState.running) {
+        setActiveTab('tests');
+      } else {
+        startTestsRun([]);
+      }
+    });
+    document.getElementById('runAllTestsBtn').addEventListener('click', () => startTestsRun([]));
+    document.getElementById('stopTestsBtn').addEventListener('click', stopTestsRun);
+    document.getElementById('rerunFailedTestsBtn').addEventListener('click', () => {
+      const fails = ui.testsState && ui.testsState.result && Array.isArray(ui.testsState.result.failures)
+        ? ui.testsState.result.failures
+        : [];
+      const mods = [...new Set(fails.map((f) => String(f.module || '').replace(/^test_/, '')).filter(Boolean))];
+      startTestsRun(mods);
+    });
+    document.getElementById('copyTestReportBtn').addEventListener('click', () => {
+      const txt = ui.testsState && ui.testsState.result && ui.testsState.result.report_text;
+      if (txt) copyText(txt, 'Отчёт тестов скопирован');
+    });
+    document.querySelectorAll('[data-test-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const flt = btn.getAttribute('data-test-filter') || '';
+        startTestsRun(flt ? [flt] : []);
+      });
+    });
+    document.getElementById('testsGroupsList').addEventListener('click', (e) => {
+      const head = e.target.closest('.test-group-head');
+      if (!head) return;
+      const mod = head.closest('.test-group-card')?.getAttribute('data-test-mod');
+      if (!mod) return;
+      if (ui.expandedTestModules.has(mod)) ui.expandedTestModules.delete(mod); else ui.expandedTestModules.add(mod);
+      renderTests();
+    });
+    document.getElementById('testsFailuresList').addEventListener('click', (e) => {
+      const btn = e.target.closest('.rerun-mod-btn');
+      if (!btn) return;
+      const mod = btn.getAttribute('data-rerun-mod');
+      if (mod) startTestsRun([mod]);
+    });
+    document.querySelectorAll('[data-log-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ui.logFilter = btn.dataset.logFilter || 'all';
+        renderLogs();
+      });
+    });
+    document.getElementById('logSearchInput').addEventListener('input', (e) => { ui.logSearch = e.target.value || ''; renderLogs(); });
+    document.getElementById('toggleLogPauseBtn').addEventListener('click', (e) => {
+      ui.logPaused = !ui.logPaused;
+      e.currentTarget.textContent = ui.logPaused ? 'Продолжить' : 'Пауза';
+      if (!ui.logPaused) refreshLogs(true);
+    });
+    document.getElementById('refreshLogsBtn').addEventListener('click', () => { refreshLogs(false); refreshTelemetryStats(true); });
+    document.getElementById('clearLogsBtn').addEventListener('click', async () => {
+      try {
+        await api('/api/logs/clear', { method: 'POST' });
+        ui.logEntries = []; ui.logLastId = 0; ui.logUnreadCount = 0; ui.expandedLogIds.clear();
+        renderLogs(); refreshTelemetryStats(true); showToast('Логи ИИ очищены');
+      } catch (err) { showToast(err.message, true); }
+    });
+    document.getElementById('telemetrySummaryBar').addEventListener('click', (e) => {
+      const rangeBtn = e.target.closest('[data-tel-range]');
+      if (rangeBtn) {
+        const nextRange = rangeBtn.getAttribute('data-tel-range') || 'all';
+        if (nextRange !== ui.telemetryRange) {
+          ui.telemetryRange = nextRange;
+          refreshTelemetryStats(true);
+        }
+        return;
+      }
+      const searchChip = e.target.closest('[data-tel-search]');
+      if (searchChip) {
+        const term = searchChip.getAttribute('data-tel-search') || '';
+        const input = document.getElementById('logSearchInput');
+        ui.logSearch = ui.logSearch === term ? '' : term;
+        if (input) input.value = ui.logSearch;
+        renderLogs();
+      }
+    });
+    document.getElementById('logFeed').addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('.copy-log-part');
+      if (copyBtn) {
+        e.stopPropagation();
+        try { copyText(decodeB64(copyBtn.getAttribute('data-copy-b64') || ''), 'Скопировано в буфер обмена'); } catch (_) {}
+        return;
+      }
+      const headBtn = e.target.closest('.log-item-head');
+      if (!headBtn) return;
+      const id = Number(headBtn.closest('.log-item')?.dataset.logId);
+      if (!Number.isFinite(id)) return;
+      if (ui.expandedLogIds.has(id)) ui.expandedLogIds.delete(id); else ui.expandedLogIds.add(id);
+      renderLogs();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+        presetForm.classList.remove('open');
+        addFolderBar.classList.remove('open');
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        const search = document.getElementById('historySearchInput');
+        search.focus();
+        search.select();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        applyOrRestartServer();
+      }
+    });
+
+    // Clean lifecycle signaling on window close & foreground wake
+    window.addEventListener('pagehide', () => {
+      ui.unloading = true;
+      navigator.sendBeacon(`/api/closing?token=${encodeURIComponent(PANEL_TOKEN)}`);
+    });
+    window.addEventListener('pageshow', () => {
+      ui.unloading = false;
+      sendPing();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !ui.unloading) {
+        sendPing();
+        refreshState(true);
+        refreshLogs(true);
+        if (ui.activeTab === 'logs') refreshTelemetryStats(false);
+      }
+    });
+
+    // Initial load + periodic status polling & independent heartbeat
+    (async () => {
+      try {
+        ui.data = await api('/api/state');
+        renderAll();
+        await refreshLogs(true);
+        refreshTelemetryStats(true);
+        pollTestsStatus(false);
+        if (ui.data.warning) showToast(ui.data.warning, true);
+      } catch (err) {
+        showToast(`Не удалось загрузить состояние: ${err.message}`, true);
+      }
+      setInterval(() => { refreshState(true); refreshLogs(true); }, 2000);
+      setInterval(() => { sendPing(); }, 5000);
+    })();
+  </script>
+</body>
+</html>
