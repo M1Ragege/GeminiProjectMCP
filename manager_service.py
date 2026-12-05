@@ -26,15 +26,7 @@ from activity_log import (
     summarize_telemetry as summarize_activity_telemetry,
 )
 from oauth_state import WindowsOAuthState
-from sound_notify import (
-    DEFAULT_IDLE_SECONDS,
-    DEFAULT_SOUND_STYLE,
-    MAX_IDLE_SECONDS,
-    MIN_IDLE_SECONDS,
-    VALID_SOUNDS,
-    normalize_idle_seconds,
-    normalize_sound_style,
-)
+from sound_notify import DEFAULT_SOUND_STYLE, normalize_sound_style
 from unity_bridge import DEFAULT_UNITY_MCP_URL, UnityBridgeError, validate_unity_url
 
 
@@ -85,7 +77,6 @@ class Settings:
     code_mode: bool = False
     diagnostic_mode: bool = False
     notify_sound: bool = False
-    notify_idle_seconds: int = DEFAULT_IDLE_SECONDS
     notify_style: str = DEFAULT_SOUND_STYLE
 
 
@@ -148,13 +139,7 @@ def diff_settings(active: Settings | None, draft: Settings) -> SettingsDiff:
         diagnostic_mode_changed=active.diagnostic_mode != draft.diagnostic_mode,
         notify_changed=(
             active.notify_sound != draft.notify_sound
-            or (
-                draft.notify_sound
-                and (
-                    active.notify_idle_seconds != draft.notify_idle_seconds
-                    or active.notify_style != draft.notify_style
-                )
-            )
+            or (draft.notify_sound and active.notify_style != draft.notify_style)
         ),
     )
 
@@ -203,6 +188,7 @@ class Status:
     funnel: bool | None
     paired: bool
     pairing_code: str = ""
+    linked_accounts: int | None = 0
 
 
 def run_json(command):
@@ -275,7 +261,6 @@ class Manager:
             code_mode = data.get("code_mode", False)
             diagnostic_mode = data.get("diagnostic_mode", False)
             notify_sound = data.get("notify_sound", False)
-            notify_idle = data.get("notify_idle_seconds", DEFAULT_IDLE_SECONDS)
             notify_style = data.get("notify_style", DEFAULT_SOUND_STYLE)
             raw_roots = data["roots"]
             if not isinstance(raw_roots, list):
@@ -287,8 +272,6 @@ class Manager:
                 or not isinstance(code_mode, bool)
                 or not isinstance(diagnostic_mode, bool)
                 or not isinstance(notify_sound, bool)
-                or isinstance(notify_idle, bool)
-                or not isinstance(notify_idle, (int, float))
             ):
                 raise ValueError
             return Settings(
@@ -299,7 +282,6 @@ class Manager:
                 code_mode,
                 diagnostic_mode,
                 notify_sound,
-                normalize_idle_seconds(notify_idle),
                 normalize_sound_style(notify_style),
             )
         except FileNotFoundError:
@@ -417,7 +399,7 @@ class Manager:
         parser.add_argument("--activity-log", default="")
         parser.add_argument("--unity-mcp-url", default="")
         parser.add_argument("--notify-sound", action="store_true")
-        parser.add_argument("--notify-idle", type=int, default=DEFAULT_IDLE_SECONDS)
+        parser.add_argument("--notify-idle", type=int, help=argparse.SUPPRESS)
         parser.add_argument("--notify-style", default=DEFAULT_SOUND_STYLE)
         try:
             parsed, rest = parser.parse_known_args(args[index + 1:])
@@ -428,7 +410,6 @@ class Manager:
         except (argparse.ArgumentError, ManagerError, UnityBridgeError, SystemExit):
             return None, None
         notify_enabled = bool(parsed.notify_sound)
-        notify_idle = normalize_idle_seconds(parsed.notify_idle) if notify_enabled else DEFAULT_IDLE_SECONDS
         notify_style = normalize_sound_style(parsed.notify_style) if notify_enabled else DEFAULT_SOUND_STYLE
         return (
             Settings(
@@ -439,7 +420,6 @@ class Manager:
                 parsed.code_mode,
                 parsed.diagnostic_mode,
                 notify_enabled,
-                notify_idle,
                 notify_style,
             ),
             parsed.auth_state,
@@ -513,13 +493,13 @@ class Manager:
         active = listener.settings if listener else None
         url = active.url if active else settings.url
         auth_file = listener.auth_file if active else (self.auth_file(url) if url else None)
-        paired = False
+        linked_accounts = 0
         try:
             grants = WindowsOAuthState(auth_file, url).load() if auth_file else []
             now = time.time()
-            paired = any(grant.refresh.expires_at > now for grant in grants)
+            linked_accounts = sum(grant.refresh.expires_at > now for grant in grants)
         except (ValueError, OSError):
-            pass
+            linked_accounts = None
         code = ""
         if active:
             try:
@@ -529,7 +509,8 @@ class Manager:
                     code = codes[-1]
             except OSError:
                 pass
-        return Status(listener, bool(active and self.healthy(url)), self.funnel_ready(url), paired, code)
+        return Status(listener, bool(active and self.healthy(url)), self.funnel_ready(url),
+                      bool(linked_accounts), code, linked_accounts)
 
     def validated(self, settings):
         if not settings.roots:
@@ -552,7 +533,6 @@ class Manager:
             resolved.append(str(target))
         roots = normalize_paths(resolved)
         notify_enabled = bool(settings.notify_sound)
-        notify_idle = normalize_idle_seconds(settings.notify_idle_seconds) if notify_enabled else DEFAULT_IDLE_SECONDS
         notify_style = normalize_sound_style(settings.notify_style) if notify_enabled else DEFAULT_SOUND_STYLE
         return Settings(
             roots,
@@ -562,7 +542,6 @@ class Manager:
             bool(settings.code_mode),
             bool(settings.diagnostic_mode),
             notify_enabled,
-            notify_idle,
             notify_style,
         )
 
@@ -603,7 +582,6 @@ class Manager:
             args.extend(("--unity-mcp-url", settings.unity_url))
         if settings.notify_sound:
             args.append("--notify-sound")
-            args.extend(("--notify-idle", str(settings.notify_idle_seconds)))
             args.extend(("--notify-style", settings.notify_style))
         with self.log_path.open("wb") as output:
             process = subprocess.Popen(args, cwd=APP_DIR, stdout=output, stderr=subprocess.STDOUT,

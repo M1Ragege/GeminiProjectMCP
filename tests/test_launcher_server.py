@@ -464,13 +464,12 @@ class LauncherServerTests(unittest.TestCase):
             "data-tel-search",
             "notifySoundToggle",
             "notifyStyleSelect",
-            "notifyIdleSelect",
             "patch.notify_sound !== undefined",
-            "patch.notify_idle_seconds !== undefined",
             "patch.notify_style !== undefined",
             "/api/sound/test",
         ):
             self.assertIn(marker, html)
+        self.assertNotIn("notifyIdleSelect", html)
 
     def test_sound_notification_draft_diff_and_test_endpoint(self):
         from unittest.mock import patch
@@ -491,7 +490,7 @@ class LauncherServerTests(unittest.TestCase):
         )
         self.assertEqual(code, 200)
         self.assertTrue(state["draft"]["notify_sound"])
-        self.assertEqual(state["draft"]["notify_idle_seconds"], 25)
+        self.assertNotIn("notify_idle_seconds", state["draft"])
         self.assertEqual(state["draft"]["notify_style"], "bell")
         self.assertTrue(state["diff"]["notify_changed"])
 
@@ -508,6 +507,22 @@ class LauncherServerTests(unittest.TestCase):
         self.assertEqual(res["style"], "bell")
         self.assertEqual(res["kind"], "error")
         mock_play.assert_called_once_with("error", "bell", async_play=True)
+
+    def test_account_count_and_update_check_are_exposed_to_the_launcher(self):
+        from unittest.mock import Mock
+
+        self.app.release_checker = Mock()
+        self.app.release_checker.status.return_value = {"current_version": "1.1.0", "status": "checking"}
+        with patch.object(self.manager, "status", return_value=Status(None, False, True, True, linked_accounts=3)):
+            code, state = self._request("/api/state", token=self.app.token)
+        self.assertEqual(code, 200)
+        self.assertEqual(state["server"]["linked_accounts"], 3)
+        self.assertEqual(state["updates"]["current_version"], "1.1.0")
+
+        code, status = self._request("/api/updates/check", method="POST", token=self.app.token)
+        self.assertEqual(code, 200)
+        self.assertEqual(status["status"], "checking")
+        self.app.release_checker.check.assert_called_once_with()
 
     def test_tests_runner_endpoints_and_ui_markers(self):
         token = self.app.token

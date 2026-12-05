@@ -22,7 +22,7 @@ MCP-сервер на Python для поиска, чтения и правки �
   - `unity.call_json`, `unity.read_json(..., refresh=False)` и кэши `unity.list_tools(..., refresh=False)` / `unity.read_resource(..., refresh=False)` на время запуска скрипта (read-only вызовы Unity MCP v3.4.13, включая `manage_scene:get_loaded_scenes`, `manage_prefabs:get_hierarchy`, `manage_material:get_material_info`, `manage_packages`, `unity_reflect`/`unity_docs` и полностью read-only батчи, сохраняют `resource_cache`, а мутирующие вызовы и `read_console(action="clear")` сбрасывают его);
   - `unity.batch(calls, stop_on_error=True, parallel=None)` — при наличии на сервере `batch_execute` автоматически пробрасывает батчи чанками по 25 команд за 1 RPC (с `parallel=True` по умолчанию для read-only чанков и откатом на последовательный цикл, если сервер его не поддерживает);
   - `unity.read_resources(uris, as_json=False, include_binary=False, refresh=False, stop_on_error=True, max_concurrency=8)` — конкурентное чтение набора URI с кэшированием и дедупликацией (в `UnityBridge` чтения ресурсов не удерживают общий `asyncio.Lock` на время сетевого I/O). Для массовой инспекции сцены (> 8–10 объектов вместе с компонентами вне `--read-only`/`dry_run`) быстрее один вызов `execute_code`, чтобы не упираться в пошаговую очередь главного потока Unity Editor. В режиме `--read-only` или `dry_run=True` мутирующие вызовы Unity заблокированы.
-- Флаг `--code-mode` в `server.py` (переключатель **Только Code Mode** в панели `ProjectFiles.pyw` или `-CodeMode` в `Start-Gemini-MCP.ps1`) переключает сервер в минимальный набор инструментов (экономия контекста на схемах): `workspace_info` + `run_code` (и `unity_list_tools` при включённом Unity-мосте). После смены режима нажмите **Sync schema** в Gemini Developer Mode.
+- Флаг `--code-mode` в `server.py` (переключатель **Только Code Mode** в панели `ProjectFiles.pyw` или `-CodeMode` в `Start-Gemini-MCP.ps1`) оставляет `workspace_info` и `run_code`. При включённых опциях добавляются `unity_list_tools` и `notify_done`. После смены режима нажмите **Sync schema** в Gemini Developer Mode.
 - Флаг `--diagnostic-mode` (переключатель **Диагностика ПК** в панели `ProjectFiles.pyw` или `-DiagnosticMode` в `Start-Gemini-MCP.ps1`) включает гибридный режим диагностики ПК без перезапуска сервера:
   - `find_folders` безопасно ищет пути папок на диске (без чтения файлов), пропуская ОС, профили браузеров и директории секретов.
   - `request_folder_access` / `revoke_folder_access` запрашивают через нативное окно подтверждения Windows временный **read-only** доступ к конкретной папке на текущую сессию (по умолчанию 60 мин, с фильтрацией `.env`, `.key`, `.dpapi`, куки и баз паролей) и сразу добавляют её в динамический `ProjectRegistry` без `Sync schema`.
@@ -48,11 +48,9 @@ MCP-сервер на Python для поиска, чтения и правки �
 
 ### Звуковое уведомление о завершении работы ИИ
 
-В блоке **Доступ и мосты** панели `ProjectFiles.pyw` (или через флаги `--notify-sound`, `--notify-idle`, `--notify-style` в `server.py` и `-NotifySound` / `-NotifyIdle` / `-NotifyStyle` в `Start-Gemini-MCP.ps1`) можно включить гибридный звуковой сигнал завершения работы ИИ (на Windows через `winsound`, работает даже при закрытом окне панели):
+В блоке **Доступ и мосты** включите **Звук завершения ИИ**. Сервер добавит MCP-инструмент `notify_done` и попросит ИИ вызвать его один раз после выполнения задачи и проверок, перед итоговым ответом. Вызов передаёт короткое сообщение и результат `ok`, `warn` или `error`. Сообщение видно в **Логах ИИ**. Встроенный `notify_done()` в `run_code` также доступен.
 
-- **Мгновенный сигнал:** ИИ может вызвать `notify_done(kind='ok', message='')` внутри финального скрипта `run_code` — звук прозвучит сразу, а таймер тишины для этой серии сбросится (двойного сигнала не будет).
-- **Таймер тишины (fallback):** если ИИ закончила серию вызовов MCP и в течение заданной паузы (по умолчанию 15 с, настраивается от 3 до 120 с) не пришло новых запросов, сервер проигрывает сигнал автоматически (отдельный мягкий тон при ошибке или `Unity ERR`).
-- Доступны 3 стиля звука (**Перезвон**, **Колокольчик**, **Системный**) и кнопки **Тест OK / Тест ош.** (`POST /api/sound/test`).
+Из командной строки используйте `--notify-sound` или `-NotifySound`. Можно выбрать **Перезвон**, **Колокольчик** или **Системный** звук. Сигнал по `notify_done` работает и при закрытой панели.
 
 Сервер продолжает работать после закрытия панели. Чтобы выключить доступ, нажми **Остановить**. Если ярлыка нет, запусти `ProjectFiles.pyw` с помощью `.venv\Scripts\pythonw.exe`.
 

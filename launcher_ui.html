@@ -709,11 +709,6 @@
       line-height: 1.35;
     }
 
-    .notify-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
     .notify-field {
       display: flex;
       flex-direction: column;
@@ -780,6 +775,21 @@
     .funnel-badge:hover {
       filter: brightness(0.96);
     }
+
+    .panel-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+    }
+    .panel-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #updatesPanel[hidden], #releaseLink[hidden] { display: none; }
 
     .url-box {
       display: flex;
@@ -1607,32 +1617,19 @@
             </div>
 
             <div id="notifyDetails" class="bridge-details">
-              <div class="notify-grid">
-                <label class="notify-field">
-                  <span class="notify-field-label">Мелодия</span>
-                  <select id="notifyStyleSelect" class="select-sm" aria-label="Стиль звука">
-                    <option value="chime">Перезвон</option>
-                    <option value="bell">Колокольчик</option>
-                    <option value="system">Системный</option>
-                  </select>
-                </label>
-                <label class="notify-field">
-                  <span class="notify-field-label">Пауза тишины</span>
-                  <select id="notifyIdleSelect" class="select-sm" aria-label="Пауза тишины в секундах">
-                    <option value="5">5 сек</option>
-                    <option value="10">10 сек</option>
-                    <option value="15">15 сек</option>
-                    <option value="25">25 сек</option>
-                    <option value="45">45 сек</option>
-                    <option value="60">60 сек</option>
-                  </select>
-                </label>
-              </div>
+              <label class="notify-field">
+                <span class="notify-field-label">Мелодия</span>
+                <select id="notifyStyleSelect" class="select-sm" aria-label="Стиль звука">
+                  <option value="chime">Перезвон</option>
+                  <option value="bell">Колокольчик</option>
+                  <option value="system">Системный</option>
+                </select>
+              </label>
               <div class="notify-test-row">
                 <button id="testSoundOkBtn" class="btn btn-secondary btn-xs" type="button">▶ Тест OK</button>
                 <button id="testSoundErrBtn" class="btn btn-ghost btn-xs" type="button">▶ Тест ош.</button>
               </div>
-              <div class="hint-text">Сработает мгновенно по <code>notify_done()</code> или после паузы без вызовов MCP (работает даже при закрытой панели).</div>
+              <div class="hint-text">Звук подаётся, когда ИИ вызывает <code>notify_done</code> перед итоговым ответом.</div>
             </div>
           </div>
         </section>
@@ -1651,6 +1648,11 @@
             <svg id="funnelIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
           </button>
 
+          <div class="panel-meta" title="Действующие OAuth-привязки Gemini">
+            <span>Активные привязки Gemini</span>
+            <strong id="geminiAccountCount">—</strong>
+          </div>
+
           <div class="url-box">
             <span id="mcpUrlText" class="url-text">Загрузка URL…</span>
             <button id="copyUrlBtn" class="icon-action" type="button" title="Копировать адрес">
@@ -1662,6 +1664,18 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             <span>Открыть Connectors в Gemini</span>
           </button>
+        </section>
+
+        <section id="updatesPanel" class="panel" aria-label="Обновления лаунчера" hidden>
+          <div class="panel-header">
+            <span class="panel-title">Обновления</span>
+            <span id="launcherVersion" class="setting-desc"></span>
+          </div>
+          <div id="updateStatus" class="setting-desc" role="status"></div>
+          <div class="panel-actions">
+            <a id="releaseLink" class="btn btn-primary btn-xs" target="_blank" rel="noopener noreferrer" hidden>Открыть релиз</a>
+            <button id="checkUpdatesBtn" class="btn btn-secondary btn-xs" type="button">Проверить</button>
+          </div>
         </section>
 
       </aside>
@@ -2127,11 +2141,10 @@
       const codeModeDesc = document.getElementById('codeModeDesc');
       codeModeToggle.checked = Boolean(draft.code_mode);
       codeModeToggle.disabled = ui.busy;
-      codeModeDesc.textContent = draft.code_mode
-        ? (draft.unity_enabled
-            ? 'Минимум схем: workspace_info, run_code, unity_list_tools'
-            : 'Минимум схем: только workspace_info и run_code')
-        : 'Гибридный режим: все инструменты + run_code';
+      const codeTools = ['workspace_info', 'run_code'];
+      if (draft.unity_enabled) codeTools.push('unity_list_tools');
+      if (draft.notify_sound) codeTools.push('notify_done');
+      codeModeDesc.textContent = draft.code_mode ? codeTools.join(', ') : 'Гибридный режим: все инструменты + run_code';
 
       const diagToggle = document.getElementById('diagnosticModeToggle');
       const diagDesc = document.getElementById('diagnosticModeDesc');
@@ -2160,11 +2173,9 @@
       const notifyDesc = document.getElementById('notifyDesc');
       const notifyDetails = document.getElementById('notifyDetails');
       const notifyStyleSelect = document.getElementById('notifyStyleSelect');
-      const notifyIdleSelect = document.getElementById('notifyIdleSelect');
       const testSoundOkBtn = document.getElementById('testSoundOkBtn');
       const testSoundErrBtn = document.getElementById('testSoundErrBtn');
       const notifyEnabled = Boolean(draft.notify_sound);
-      const notifyIdle = Number(draft.notify_idle_seconds) || 15;
       const notifyStyle = String(draft.notify_style || 'chime');
       const styleNames = { chime: 'перезвон', bell: 'колокольчик', system: 'системный' };
       notifyToggle.checked = notifyEnabled;
@@ -2172,24 +2183,13 @@
       notifyDot.className = `mini-dot${notifyEnabled ? ' on' : ''}`;
       notifyDetails.className = `bridge-details${notifyEnabled ? ' open' : ''}`;
       notifyDesc.textContent = notifyEnabled
-        ? `notify_done() + тишина ${notifyIdle}с (${styleNames[notifyStyle] || notifyStyle})`
+        ? `По сигналу ИИ (${styleNames[notifyStyle] || notifyStyle})`
         : 'Отключён';
       notifyStyleSelect.disabled = ui.busy;
-      notifyIdleSelect.disabled = ui.busy;
       testSoundOkBtn.disabled = ui.busy;
       testSoundErrBtn.disabled = ui.busy;
       if (document.activeElement !== notifyStyleSelect) {
         notifyStyleSelect.value = styleNames[notifyStyle] ? notifyStyle : 'chime';
-      }
-      if (document.activeElement !== notifyIdleSelect) {
-        const idleStr = String(notifyIdle);
-        if (![...notifyIdleSelect.options].some((o) => o.value === idleStr)) {
-          const opt = document.createElement('option');
-          opt.value = idleStr;
-          opt.textContent = `${idleStr} сек`;
-          notifyIdleSelect.appendChild(opt);
-        }
-        notifyIdleSelect.value = idleStr;
       }
 
       // Funnel badge
@@ -2213,6 +2213,28 @@
       const urlEl = document.getElementById('mcpUrlText');
       urlEl.textContent = draft.url || 'Адрес появится после запуска Tailscale';
       document.getElementById('copyUrlBtn').disabled = !draft.url;
+      document.getElementById('geminiAccountCount').textContent = server.linked_accounts ?? '—';
+      renderUpdates();
+    }
+
+    function renderUpdates() {
+      const updates = ui.data.updates;
+      document.getElementById('updatesPanel').hidden = !updates;
+      if (!updates) return;
+      const labels = {
+        checking: 'Проверяем релиз на GitHub…',
+        current: 'Обновлений нет',
+        available: `Доступна версия ${updates.latest_version}`,
+        error: 'Не удалось проверить обновления',
+      };
+      document.getElementById('launcherVersion').textContent = `v${updates.current_version}`;
+      const status = document.getElementById('updateStatus');
+      const label = labels[updates.status] || '';
+      if (status.textContent !== label) status.textContent = label;
+      document.getElementById('checkUpdatesBtn').disabled = updates.status === 'checking';
+      const link = document.getElementById('releaseLink');
+      link.hidden = updates.status !== 'available';
+      if (!link.hidden) link.href = updates.release_url;
     }
 
     function renderActiveFolders() {
@@ -2448,7 +2470,6 @@
         unity_enabled: patch.unity_enabled !== undefined ? patch.unity_enabled : ui.data.draft.unity_enabled,
         unity_url: patch.unity_url !== undefined ? patch.unity_url : ui.data.draft.unity_url,
         notify_sound: patch.notify_sound !== undefined ? patch.notify_sound : Boolean(ui.data.draft.notify_sound),
-        notify_idle_seconds: patch.notify_idle_seconds !== undefined ? patch.notify_idle_seconds : (Number(ui.data.draft.notify_idle_seconds) || 15),
         notify_style: patch.notify_style !== undefined ? patch.notify_style : (ui.data.draft.notify_style || 'chime'),
       };
       try {
@@ -2480,7 +2501,6 @@
             unity_enabled: ui.data.draft.unity_enabled,
             unity_url: document.getElementById('unityUrlInput').value.trim(),
             notify_sound: Boolean(ui.data.draft.notify_sound),
-            notify_idle_seconds: Number(ui.data.draft.notify_idle_seconds) || 15,
             notify_style: ui.data.draft.notify_style || 'chime',
           },
         });
@@ -2621,6 +2641,11 @@
       // Non-Code-Mode direct MCP tools
       if (tool !== 'run_code' && tool !== 'query_project' && tool !== 'unity_run_code') {
         const p = args.path ? shortPathLabel(args.path) : '';
+        if (tool === 'notify_done') {
+          const outcome = { ok: 'Выполнено', warn: 'Выполнено частично', error: 'Задача завершилась с ошибкой' };
+          tags.add('system');
+          return { badgeKey: 'system', badgeLabel: 'Итог ИИ', headline: outcome[args.kind] || 'Завершение задачи', detail: String(args.message || ''), tags, subBadges: [] };
+        }
         if (tool === 'workspace_info') {
           tags.add('read');
           return { badgeKey: 'browse', badgeLabel: 'Смотрит', headline: 'Список подключённых проектов', detail: it.summary || '', tags, subBadges: [] };
@@ -3581,22 +3606,11 @@
 
     // Completion Sound Notifications
     document.getElementById('notifySoundToggle').addEventListener('change', (e) => {
-      const style = document.getElementById('notifyStyleSelect').value || 'chime';
-      const idle = parseInt(document.getElementById('notifyIdleSelect').value, 10) || 15;
-      saveDraft({ notify_sound: e.target.checked, notify_style: style, notify_idle_seconds: idle });
+      saveDraft({ notify_sound: e.target.checked });
     });
 
     document.getElementById('notifyStyleSelect').addEventListener('change', (e) => {
-      const enabled = document.getElementById('notifySoundToggle').checked;
-      const idle = parseInt(document.getElementById('notifyIdleSelect').value, 10) || 15;
-      saveDraft({ notify_sound: enabled, notify_style: e.target.value, notify_idle_seconds: idle });
-    });
-
-    document.getElementById('notifyIdleSelect').addEventListener('change', (e) => {
-      const enabled = document.getElementById('notifySoundToggle').checked;
-      const style = document.getElementById('notifyStyleSelect').value || 'chime';
-      const idle = parseInt(e.target.value, 10) || 15;
-      saveDraft({ notify_sound: enabled, notify_style: style, notify_idle_seconds: idle });
+      saveDraft({ notify_style: e.target.value });
     });
 
     async function triggerTestSound(kind) {
@@ -3618,6 +3632,16 @@
 
     // Gemini Connection
     document.getElementById('funnelBadge').addEventListener('click', () => refreshState(false));
+    document.getElementById('checkUpdatesBtn').addEventListener('click', async (event) => {
+      if (!ui.data) return;
+      event.currentTarget.disabled = true;
+      try {
+        ui.data.updates = await api('/api/updates/check', { method: 'POST' });
+      } catch (error) {
+        showToast(error.message, true);
+      }
+      renderUpdates();
+    });
 
     document.getElementById('copyUrlBtn').addEventListener('click', () => {
       if (ui.data && ui.data.draft.url) {

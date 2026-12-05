@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -490,10 +491,12 @@ class ManagerDiffAndUiPrefsTests(unittest.TestCase):
                 True,
                 False,
                 True,
-                25,
                 "bell",
             )
             manager.save(target)
+            saved = json.loads(manager.settings_path.read_text(encoding="utf-8"))
+            saved["notify_idle_seconds"] = 25
+            manager.settings_path.write_text(json.dumps(saved), encoding="utf-8")
             self.assertEqual(manager.load(), target)
 
             off_settings = Settings((str(proj.resolve()),), "https://pc.example/mcp", False, "", True, False)
@@ -501,8 +504,8 @@ class ManagerDiffAndUiPrefsTests(unittest.TestCase):
             self.assertTrue(diff.notify_changed)
             self.assertEqual(diff.count, 1)
 
-            # Changing idle/style while notify_sound stays False should NOT mark dirty
-            still_off = Settings((str(proj.resolve()),), "https://pc.example/mcp", False, "", True, False, False, 45, "system")
+            # Changing style while notifications are off keeps settings clean.
+            still_off = Settings((str(proj.resolve()),), "https://pc.example/mcp", False, "", True, False, False, "system")
             self.assertFalse(diff_settings(off_settings, still_off).notify_changed)
 
             fake_proc = MagicMock()
@@ -518,10 +521,27 @@ class ManagerDiffAndUiPrefsTests(unittest.TestCase):
 
             args = popen.call_args.args[0]
             self.assertIn("--notify-sound", args)
-            self.assertEqual(args[args.index("--notify-idle") + 1], "25")
+            self.assertNotIn("--notify-idle", args)
             self.assertEqual(args[args.index("--notify-style") + 1], "bell")
 
             cmd_line = " ".join(f'"{a}"' if " " in str(a) else str(a) for a in args)
-            with patch("manager_service.win32api.CommandLineToArgv", return_value=[str(a) for a in args]):
+            legacy_args = [*map(str, args), "--notify-idle", "25"]
+            with patch("manager_service.win32api.CommandLineToArgv", return_value=legacy_args):
                 parsed_settings, _ = manager._listener_settings(cmd_line)
             self.assertEqual(parsed_settings, target)
+
+    def test_status_counts_only_unexpired_oauth_links(self):
+        with TemporaryDirectory(prefix="manager-accounts-") as profile:
+            manager = Manager(profile=profile)
+            settings = Settings((), "https://pc.example/mcp")
+            grants = [SimpleNamespace(refresh=SimpleNamespace(expires_at=t)) for t in (99, 100, 101, 150)]
+            with (
+                patch.object(manager, "listener", return_value=None),
+                patch.object(manager, "funnel_ready", return_value=True),
+                patch("manager_service.time.time", return_value=100),
+                patch("manager_service.WindowsOAuthState") as state,
+            ):
+                state.return_value.load.return_value = grants
+                status = manager.status(settings)
+            self.assertEqual(status.linked_accounts, 2)
+            self.assertTrue(status.paired)

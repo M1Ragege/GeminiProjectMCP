@@ -1,22 +1,18 @@
+import asyncio
 import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import threading
-import time
 import unittest
+from unittest.mock import patch
 import wave
 
 import code_mode
 from server import client_configuration, create_server
 from sound_notify import (
     CompletionNotifier,
-    DEFAULT_IDLE_SECONDS,
     DEFAULT_SOUND_STYLE,
-    MAX_IDLE_SECONDS,
-    MIN_IDLE_SECONDS,
     VALID_SOUNDS,
     build_wav_bytes,
-    normalize_idle_seconds,
     normalize_kind,
     normalize_sound_style,
 )
@@ -38,13 +34,6 @@ class SoundNotifyUnitTests(unittest.TestCase):
         self.assertEqual(normalize_kind("FAILED"), "error")
         self.assertEqual(normalize_kind("anything_else"), "ok")
 
-        self.assertEqual(normalize_idle_seconds(15), 15)
-        self.assertEqual(normalize_idle_seconds(1), MIN_IDLE_SECONDS)
-        self.assertEqual(normalize_idle_seconds(999), MAX_IDLE_SECONDS)
-        self.assertEqual(normalize_idle_seconds("25"), 25)
-        self.assertEqual(normalize_idle_seconds(True), DEFAULT_IDLE_SECONDS)
-        self.assertEqual(normalize_idle_seconds("bad"), DEFAULT_IDLE_SECONDS)
-
     def test_build_wav_bytes_synthesizes_valid_pcm_wav_and_caches(self):
         for style in ("chime", "bell"):
             for kind in ("ok", "warn", "error"):
@@ -57,98 +46,53 @@ class SoundNotifyUnitTests(unittest.TestCase):
         # Cached identity check
         self.assertIs(build_wav_bytes("ok", "chime"), build_wav_bytes("ok", "chime"))
 
-    def test_idle_timer_fires_once_after_burst_and_resets_on_new_call(self):
-        played: list[tuple[str, str]] = []
-        evt = threading.Event()
-
-        def fake_play(kind: str, style: str) -> None:
-            played.append((kind, style))
-            evt.set()
-
-        notifier = CompletionNotifier(enabled=True, idle_seconds=0.12, style="bell", play_fn=fake_play)
-        self.addCleanup(notifier.close)
-
-        # Call 1 ends, then Call 2 arrives before idle_seconds expires -> must NOT fire between calls
-        notifier.begin_call()
-        notifier.end_call(had_error=False)
-        time.sleep(0.05)
-        self.assertEqual(played, [])
-
-        notifier.begin_call()
-        time.sleep(0.10)
-        # Still in-flight -> must NOT fire while a call is running
-        self.assertEqual(played, [])
-        notifier.end_call(had_error=False)
-
-        self.assertTrue(evt.wait(timeout=0.5))
-        self.assertEqual(played, [("ok", "bell")])
-
-    def test_idle_timer_uses_error_kind_if_burst_had_error(self):
-        played: list[tuple[str, str]] = []
-        evt = threading.Event()
-
-        def fake_play(kind: str, style: str) -> None:
-            played.append((kind, style))
-            evt.set()
-
-        notifier = CompletionNotifier(enabled=True, idle_seconds=0.08, style="chime", play_fn=fake_play)
-        self.addCleanup(notifier.close)
-
-        notifier.begin_call()
-        notifier.end_call(had_error=True)
-        self.assertTrue(evt.wait(timeout=0.5))
-        self.assertEqual(played, [("error", "chime")])
-
-    def test_notify_now_plays_immediately_and_suppresses_idle_duplicate(self):
+    def test_notify_now_plays_immediately(self):
         played: list[tuple[str, str]] = []
 
         def fake_play(kind: str, style: str) -> None:
             played.append((kind, style))
 
-        notifier = CompletionNotifier(enabled=True, idle_seconds=0.08, style="chime", play_fn=fake_play)
-        self.addCleanup(notifier.close)
-
-        notifier.begin_call()
+        notifier = CompletionNotifier(enabled=True, style="chime", play_fn=fake_play)
         info = notifier.notify_now("ok", "all done")
-        notifier.end_call(had_error=False)
 
         self.assertTrue(info["notified"])
         self.assertEqual(info["message"], "all done")
         self.assertEqual(played, [("ok", "chime")])
 
-        # Wait past idle_seconds -> no duplicate sound for the same burst
-        time.sleep(0.18)
-        self.assertEqual(played, [("ok", "chime")])
-
-        # New burst later re-arms the idle timer cleanly
-        evt2 = threading.Event()
-
-        def fake_play_2(kind: str, style: str) -> None:
-            played.append((kind, style))
-            evt2.set()
-
-        notifier._play_fn = fake_play_2
-        notifier.begin_call()
-        notifier.end_call(had_error=False)
-        self.assertTrue(evt2.wait(timeout=0.5))
-        self.assertEqual(len(played), 2)
-
     def test_disabled_notifier_is_silent_noop(self):
         played: list[tuple[str, str]] = []
         notifier = CompletionNotifier(
             enabled=False,
-            idle_seconds=0.05,
             style="chime",
             play_fn=lambda k, s: played.append((k, s)),
         )
-        self.addCleanup(notifier.close)
-        notifier.begin_call()
         res = notifier.notify_now("ok", "quiet")
-        notifier.end_call(had_error=False)
-        time.sleep(0.12)
         self.assertFalse(res["notified"])
         self.assertFalse(res["enabled"])
         self.assertEqual(played, [])
+
+    def test_direct_mcp_tool_plays_only_when_ai_reports_completion(self):
+        played = []
+        notifier = CompletionNotifier(play_fn=lambda kind, style: played.append((kind, style)))
+
+        async def verify(workspace):
+            server = create_server(workspace, code_mode_only=True, read_only=True, notifier=notifier,
+                                   notify_idle_seconds=60)
+            tools = {tool.name: tool for tool in await server.list_tools()}
+            self.assertIn("notify_done", tools)
+            self.assertIn("notify_done()", tools["run_code"].description)
+            self.assertEqual(tools["notify_done"].inputSchema["required"], ["message"])
+            await server.call_tool("workspace_info", {})
+            self.assertEqual(played, [])
+            await server.call_tool("notify_done", {"kind": "warn", "message": "Две из трёх проверок прошли"})
+
+            disabled = create_server(workspace, code_mode_only=True)
+            self.assertNotIn("notify_done", {tool.name for tool in await disabled.list_tools()})
+
+        with TemporaryDirectory(prefix="sound-direct-") as tmp, patch("sound_notify.threading.Timer") as timer:
+            asyncio.run(verify(Workspace(Path(tmp))))
+            timer.assert_not_called()
+        self.assertEqual(played, [("warn", DEFAULT_SOUND_STYLE)])
 
     def test_notify_done_inside_sandbox_and_client_configuration(self):
         with TemporaryDirectory(prefix="sound-sandbox-") as tmp:
@@ -157,11 +101,9 @@ class SoundNotifyUnitTests(unittest.TestCase):
             played: list[tuple[str, str]] = []
             notifier = CompletionNotifier(
                 enabled=True,
-                idle_seconds=0.1,
                 style="chime",
                 play_fn=lambda k, s: played.append((k, s)),
             )
-            self.addCleanup(notifier.close)
 
             sink: dict = {}
             reply = code_mode.run_query(
@@ -200,8 +142,7 @@ class SoundNotifyUnitTests(unittest.TestCase):
             )
             cli_args = cfg["mcpServers"]["project-files"]["args"]
             self.assertIn("--notify-sound", cli_args)
-            self.assertIn("--notify-idle", cli_args)
-            self.assertIn("25", cli_args)
+            self.assertNotIn("--notify-idle", cli_args)
             self.assertIn("--notify-style", cli_args)
             self.assertIn("bell", cli_args)
 

@@ -20,6 +20,7 @@ import win32gui
 import winerror
 
 from launcher_server import LauncherApp, LauncherHTTPServer
+from launcher_updates import ReleaseChecker
 from manager_service import Manager, PROFILE_DIR
 
 
@@ -262,7 +263,7 @@ def main() -> None:
             return
 
     manager = Manager()
-    app = LauncherApp(manager)
+    app = LauncherApp(manager, release_checker=ReleaseChecker())
     server = LauncherHTTPServer(app, host="127.0.0.1", port=0)
     http_thread = threading.Thread(target=server.serve_forever, daemon=True)
     http_thread.start()

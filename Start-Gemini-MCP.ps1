@@ -10,8 +10,8 @@ param(
     [switch]$HttpAudit,
     [string]$UnityMcpUrl,
     [switch]$NotifySound,
-    [ValidateRange(3, 120)]
-    [int]$NotifyIdle = 15,
+    [Parameter(DontShow = $true)]
+    [int]$NotifyIdle,
     [ValidateSet('chime', 'bell', 'system')]
     [string]$NotifyStyle = 'chime'
 )
@@ -81,7 +81,7 @@ if ($UnityMcpUrl) {
 }
 
 if ($NotifySound) {
-    $serverArgs += @('--notify-sound', '--notify-idle', "$NotifyIdle", '--notify-style', $NotifyStyle)
+    $serverArgs += @('--notify-sound', '--notify-style', $NotifyStyle)
 }
 
 & $python @serverArgs

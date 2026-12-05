@@ -54,10 +54,8 @@ from diagnostics import (
 )
 from sound_notify import (
     CompletionNotifier,
-    DEFAULT_IDLE_SECONDS,
     DEFAULT_SOUND_STYLE,
     VALID_SOUNDS,
-    normalize_idle_seconds,
     normalize_sound_style,
 )
 from unity_bridge import (
@@ -136,7 +134,7 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                   diagnostic_service: DiagnosticService | None = None,
                   activity_log_path: Path | str | None = None,
                   notify_sound: bool = False,
-                  notify_idle_seconds: float = DEFAULT_IDLE_SECONDS,
+                  notify_idle_seconds: float | None = None,  # Kept for callers using the old setting.
                   notify_sound_style: str = DEFAULT_SOUND_STYLE,
                   notifier: CompletionNotifier | None = None,
                   **settings) -> FastMCP:
@@ -156,7 +154,6 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
     if active_notifier is None and notify_sound:
         active_notifier = CompletionNotifier(
             enabled=True,
-            idle_seconds=normalize_idle_seconds(notify_idle_seconds),
             style=normalize_sound_style(notify_sound_style),
         )
 
@@ -250,11 +247,15 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                 "without restarting the server (also available via diag.* in run_code)."
             )
 
+    completion_hint = ""
     if active_notifier is not None and active_notifier.enabled:
-        instructions += (
-            " Completion sound alert is enabled: call notify_done() in your final run_code script "
-            "when finishing a task so the user hears the alert immediately (an idle timer also acts as a fallback)."
+        completion_hint = (
+            " After the overall user task that used this MCP ends, call the notify_done() tool once, "
+            "immediately before your final reply. Finish all planned edits, checks and retries first. "
+            "Pass a brief outcome in the user's language. Use ok for success, warn for partial completion "
+            "and error for failure."
         )
+        instructions += completion_hint
 
     server = FastMCP(
         SERVER_NAME,
@@ -268,7 +269,7 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
 
     def logged_tool(**tool_kwargs):
         def decorator(fn):
-            if activity_logger is None and active_notifier is None:
+            if activity_logger is None:
                 return server.tool(**tool_kwargs)(fn)
             sig = inspect.signature(fn)
             tool_name = tool_kwargs.get("name") or fn.__name__
@@ -296,13 +297,9 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                     bound_args = _bind_args(args, kwargs)
                     sink: dict[str, Any] = {}
                     token = _ACTIVE_TELEMETRY.set(sink)
-                    call_failed = False
-                    if active_notifier is not None:
-                        active_notifier.begin_call()
                     try:
                         res = await fn(*args, **kwargs)
                     except Exception as error:
-                        call_failed = True
                         if activity_logger is not None:
                             cause = error.__cause__ if error.__cause__ is not None else error
                             activity_logger.record(
@@ -317,8 +314,6 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                         raise
                     finally:
                         _ACTIVE_TELEMETRY.reset(token)
-                        if active_notifier is not None:
-                            active_notifier.end_call(had_error=call_failed or bool(sink.get("unity_errors")))
                     if activity_logger is not None:
                         _enrich_non_code_telemetry(sink, bound_args, res)
                         status = "dry_run" if bound_args.get("dry_run") is True else "ok"
@@ -340,13 +335,9 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                 bound_args = _bind_args(args, kwargs)
                 sink: dict[str, Any] = {}
                 token = _ACTIVE_TELEMETRY.set(sink)
-                call_failed = False
-                if active_notifier is not None:
-                    active_notifier.begin_call()
                 try:
                     res = fn(*args, **kwargs)
                 except Exception as error:
-                    call_failed = True
                     if activity_logger is not None:
                         cause = error.__cause__ if error.__cause__ is not None else error
                         activity_logger.record(
@@ -361,8 +352,6 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                     raise
                 finally:
                     _ACTIVE_TELEMETRY.reset(token)
-                    if active_notifier is not None:
-                        active_notifier.end_call(had_error=call_failed or bool(sink.get("unity_errors")))
                 if activity_logger is not None:
                     _enrich_non_code_telemetry(sink, bound_args, res)
                     status = "dry_run" if bound_args.get("dry_run") is True else "ok"
@@ -380,9 +369,9 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
 
         return decorator
 
-    @logged_tool(annotations=READ_ONLY)
+    @logged_tool(annotations=READ_ONLY,
+                 description="List the authorized projects and whether the server can write." + completion_hint)
     def workspace_info() -> dict:
-        """List the authorized projects and whether the server can write."""
         entries = registry.entries()
         data: dict[str, Any] = {"projects": registry.describe(), "read_only": read_only}
         if len(entries) == 1:
@@ -397,6 +386,19 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
             data["notify_sound"] = True
         return data
 
+    if active_notifier is not None and active_notifier.enabled:
+        @logged_tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+        def notify_done(
+            message: Annotated[str, Field(min_length=1, max_length=200, description="Brief task outcome in the user's language")],
+            kind: Literal["ok", "warn", "error"] = "ok",
+        ) -> dict:
+            """Play a completion sound and record the outcome before your final reply.
+
+            Call once after all MCP work for the user's task, including checks and retries.
+            Use warn for partial completion and error for failure.
+            """
+            return active_notifier.notify_now(kind, message)
+
     if code_mode_only or not read_only or diagnostics is not None:
         extras = []
         if unity_bridge is not None:
@@ -406,7 +408,7 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
         suffix = (" and " + ", ".join(extras) + ".") if extras else "."
         run_code_parts = [
             "Run a unified Python Code Mode script in the AST sandbox against configured project files"
-            + suffix,
+            + suffix + completion_hint,
             "",
             "Read API: available_apis(), list_projects(), get_project(project), "
             "exists(path, kind='', project=''), "
@@ -829,7 +831,7 @@ def client_configuration(workspace: Workspace | tuple[Workspace, ...], client: s
                          read_only: bool = False, unity_mcp_url: str | None = None,
                          code_mode_only: bool = False, diagnostic_mode: bool = False,
                          notify_sound: bool = False,
-                         notify_idle_seconds: int = DEFAULT_IDLE_SECONDS,
+                         notify_idle_seconds: int | None = None,  # Kept for callers using the old setting.
                          notify_sound_style: str = DEFAULT_SOUND_STYLE) -> dict:
     projects = (workspace,) if isinstance(workspace, Workspace) else workspace
     args = ["-B", str(Path(__file__).resolve())]
@@ -845,7 +847,6 @@ def client_configuration(workspace: Workspace | tuple[Workspace, ...], client: s
         args.extend(["--unity-mcp-url", unity_mcp_url])
     if notify_sound:
         args.append("--notify-sound")
-        args.extend(["--notify-idle", str(normalize_idle_seconds(notify_idle_seconds))])
         args.extend(["--notify-style", normalize_sound_style(notify_sound_style)])
     entry = {"command": sys.executable, "args": args}
     if client == "claude-code":
@@ -874,8 +875,7 @@ def main() -> None:
                         help="Optional X-API-Key header for remote Unity MCP (or set UNITY_MCP_API_KEY)")
     parser.add_argument("--notify-sound", action="store_true",
                         help="Play a Windows sound notification when AI finishes working with MCP")
-    parser.add_argument("--notify-idle", type=int, default=DEFAULT_IDLE_SECONDS,
-                        help="Seconds of inactivity after the last MCP call before playing the completion sound")
+    parser.add_argument("--notify-idle", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--notify-style", choices=VALID_SOUNDS, default=DEFAULT_SOUND_STYLE,
                         help="Completion notification sound style (chime, bell, system)")
     options = parser.parse_args()
@@ -896,7 +896,6 @@ def main() -> None:
                                       unity_mcp_url=unity_url, code_mode_only=options.code_mode,
                                       diagnostic_mode=options.diagnostic_mode,
                                       notify_sound=options.notify_sound,
-                                      notify_idle_seconds=options.notify_idle,
                                       notify_sound_style=options.notify_style)
         print(json.dumps(config, ensure_ascii=False, indent=2))
         return
@@ -914,7 +913,6 @@ def main() -> None:
                                diagnostic_mode=options.diagnostic_mode,
                                activity_log_path=options.activity_log,
                                notify_sound=options.notify_sound,
-                               notify_idle_seconds=options.notify_idle,
                                notify_sound_style=options.notify_style,
                                **auth.settings(options.port))
         print(f"MCP URL: {auth.resource_url}", file=sys.stderr, flush=True)
@@ -934,7 +932,6 @@ def main() -> None:
                   diagnostic_mode=options.diagnostic_mode,
                   activity_log_path=options.activity_log,
                   notify_sound=options.notify_sound,
-                  notify_idle_seconds=options.notify_idle,
                   notify_sound_style=options.notify_style).run(transport="stdio")
 
 

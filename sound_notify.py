@@ -1,4 +1,4 @@
-"""Sound completion notifications for Project Files MCP (idle detector + explicit notify_done)."""
+"""Sound completion notifications requested through Project Files MCP."""
 
 from __future__ import annotations
 
@@ -19,9 +19,6 @@ except ImportError:
 VALID_SOUNDS = ("chime", "bell", "system")
 VALID_KINDS = ("ok", "error", "warn")
 DEFAULT_SOUND_STYLE = "chime"
-DEFAULT_IDLE_SECONDS = 15
-MIN_IDLE_SECONDS = 3
-MAX_IDLE_SECONDS = 120
 
 _SAMPLE_RATE = 22_050
 _WAV_CACHE: dict[tuple[str, str], bytes] = {}
@@ -41,16 +38,6 @@ def normalize_kind(kind: Any) -> str:
     if cleaned in ("warn", "warning"):
         return "warn"
     return "ok"
-
-
-def normalize_idle_seconds(seconds: Any) -> int:
-    if isinstance(seconds, bool):
-        return DEFAULT_IDLE_SECONDS
-    try:
-        val = int(round(float(seconds)))
-    except (TypeError, ValueError):
-        return DEFAULT_IDLE_SECONDS
-    return max(MIN_IDLE_SECONDS, min(MAX_IDLE_SECONDS, val))
 
 
 def _synth_notes(notes: tuple[tuple[float, float, float, float], ...], *, volume: float = 0.28) -> bytes:
@@ -155,31 +142,18 @@ def play_sound(kind: str = "ok", style: str = DEFAULT_SOUND_STYLE, *, async_play
 
 
 class CompletionNotifier:
-    """Hybrid completion notifier: immediate notify_done() + idle-silence fallback timer."""
+    """Play a completion sound when an MCP client reports the outcome."""
 
     def __init__(
         self,
         *,
         enabled: bool = True,
-        idle_seconds: float = DEFAULT_IDLE_SECONDS,
         style: str = DEFAULT_SOUND_STYLE,
         play_fn: Callable[[str, str], Any] | None = None,
     ) -> None:
         self.enabled = bool(enabled)
-        self.idle_seconds = max(0.05, float(idle_seconds)) if play_fn is not None else float(normalize_idle_seconds(idle_seconds))
         self.style = normalize_sound_style(style)
         self._play_fn = play_fn
-        self._lock = threading.Lock()
-        self._in_flight = 0
-        self._generation = 0
-        self._timer: threading.Timer | None = None
-        self._notified_for_burst = False
-        self._burst_had_error = False
-
-    def _cancel_timer_locked(self) -> None:
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
 
     def _dispatch_play(self, kind: str) -> bool:
         if not self.enabled:
@@ -189,55 +163,10 @@ class CompletionNotifier:
             return True
         return play_sound(kind, self.style, async_play=True)
 
-    def begin_call(self) -> None:
-        with self._lock:
-            self._cancel_timer_locked()
-            self._generation += 1
-            if self._in_flight == 0 and self._notified_for_burst:
-                self._notified_for_burst = False
-                self._burst_had_error = False
-            self._in_flight += 1
-
-    def end_call(self, *, had_error: bool = False) -> None:
-        with self._lock:
-            self._in_flight = max(0, self._in_flight - 1)
-            if had_error:
-                self._burst_had_error = True
-            if self._in_flight > 0 or not self.enabled or self._notified_for_burst:
-                return
-            self._cancel_timer_locked()
-            self._generation += 1
-            gen = self._generation
-            timer = threading.Timer(self.idle_seconds, self._on_idle_timeout, args=(gen,))
-            timer.daemon = True
-            self._timer = timer
-            timer.start()
-
-    def _on_idle_timeout(self, generation: int) -> None:
-        with self._lock:
-            if (
-                generation != self._generation
-                or self._in_flight > 0
-                or not self.enabled
-                or self._notified_for_burst
-            ):
-                return
-            self._timer = None
-            self._notified_for_burst = True
-            kind = "error" if self._burst_had_error else "ok"
-            self._burst_had_error = False
-        self._dispatch_play(kind)
-
     def notify_now(self, kind: str = "ok", message: str = "") -> dict[str, Any]:
         norm_kind = normalize_kind(kind)
         clean_msg = str(message or "").strip()[:200]
-        with self._lock:
-            self._cancel_timer_locked()
-            self._generation += 1
-            self._notified_for_burst = True
-            self._burst_had_error = False
-            should_play = self.enabled
-        played = self._dispatch_play(norm_kind) if should_play else False
+        played = self._dispatch_play(norm_kind)
         out: dict[str, Any] = {
             "notified": bool(played),
             "enabled": self.enabled,
@@ -247,8 +176,3 @@ class CompletionNotifier:
         if clean_msg:
             out["message"] = clean_msg
         return out
-
-    def close(self) -> None:
-        with self._lock:
-            self._cancel_timer_locked()
-            self._generation += 1

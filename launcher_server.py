@@ -17,8 +17,8 @@ import time
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from launcher_updates import ReleaseChecker
 from sound_notify import (
-    normalize_idle_seconds,
     normalize_kind,
     normalize_sound_style,
     play_sound,
@@ -53,7 +53,6 @@ def _serialize_settings(settings: Settings) -> dict[str, Any]:
         "unity_url": settings.unity_url or DEFAULT_UNITY_MCP_URL,
         "raw_unity_url": settings.unity_url,
         "notify_sound": bool(settings.notify_sound),
-        "notify_idle_seconds": int(settings.notify_idle_seconds),
         "notify_style": str(settings.notify_style),
     }
 
@@ -76,12 +75,14 @@ class LauncherApp:
         browse_callback: Callable[[str | None], str | None] | None = None,
         open_local_callback: Callable[[str], None] | None = None,
         run_tests_callback: Callable[[list[str]], dict[str, Any]] | None = None,
+        release_checker: ReleaseChecker | None = None,
         html_path: Path = UI_HTML_PATH,
     ):
         self.manager = manager
         self.browse_callback = browse_callback
         self.open_local_callback = open_local_callback or self._default_open_local
         self.run_tests_callback = run_tests_callback
+        self.release_checker = release_checker
         self.html_path = Path(html_path)
         self.token = secrets.token_urlsafe(24)
         self._lock = threading.RLock()
@@ -112,6 +113,8 @@ class LauncherApp:
             "error": None,
         }
         self.initialize()
+        if self.release_checker is not None:
+            self.release_checker.check()
 
     @staticmethod
     def _default_open_local(path: str) -> None:
@@ -221,6 +224,7 @@ class LauncherApp:
                 "pid": listener.pid if listener else None,
                 "funnel": status.funnel,
                 "paired": bool(status.paired),
+                "linked_accounts": status.linked_accounts,
                 "pairing_code": status.pairing_code or "",
             },
             "applied": _serialize_settings(active) if active is not None else None,
@@ -243,12 +247,20 @@ class LauncherApp:
             "history_limit": 30,
             "presets": _serialize_presets(self.presets),
             "default_unity_url": DEFAULT_UNITY_MCP_URL,
+            "updates": self.release_checker.status() if self.release_checker is not None else None,
         }
 
     def get_state(self) -> dict[str, Any]:
         with self._track_operation():
             with self._lock:
                 return self._build_state_locked()
+
+    def check_updates(self) -> dict | None:
+        self.touch()
+        if self.release_checker is None:
+            return None
+        self.release_checker.check()
+        return self.release_checker.status()
 
     def _settings_from_payload(self, payload: dict[str, Any]) -> Settings:
         raw_roots = payload.get("roots", self.draft.roots)
@@ -267,9 +279,6 @@ class LauncherApp:
             unity_url = ""
         url = str(payload.get("url", self.draft.url)).strip() or self.draft.url
         notify_sound = bool(payload.get("notify_sound", self.draft.notify_sound))
-        notify_idle_seconds = normalize_idle_seconds(
-            payload.get("notify_idle_seconds", self.draft.notify_idle_seconds)
-        )
         notify_style = normalize_sound_style(
             payload.get("notify_style", self.draft.notify_style)
         )
@@ -281,7 +290,6 @@ class LauncherApp:
             code_mode=code_mode,
             diagnostic_mode=diagnostic_mode,
             notify_sound=notify_sound,
-            notify_idle_seconds=notify_idle_seconds,
             notify_style=notify_style,
         )
 
@@ -1098,6 +1106,8 @@ def _make_handler(app: LauncherApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.OK, app.open_folder(payload.get("path", "")))
                 elif path == "/api/open-gemini":
                     self._send_json(HTTPStatus.OK, app.open_gemini())
+                elif path == "/api/updates/check":
+                    self._send_json(HTTPStatus.OK, app.check_updates())
                 elif path == "/api/logs/clear":
                     self._send_json(HTTPStatus.OK, app.clear_logs())
                 elif path == "/api/sound/test":
