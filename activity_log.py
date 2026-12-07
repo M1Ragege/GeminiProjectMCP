@@ -234,7 +234,7 @@ def _summarize_code_mode_telemetry(
 
     read_n = sum(
         int((ops.get(k) or {}).get("n", 0))
-        for k in ("read_file", "read_text", "read_version")
+        for k in ("read_file", "read_text", "read_version", "file_info", "file_outline", "read_symbol")
         if isinstance(ops.get(k), dict)
     )
     # Omit redundant 'Читает' if it's only reading the exact same file(s) already being edited

@@ -826,6 +826,232 @@ result = {
         self.assertEqual(fb_reply["result"], ["mcp://a", "mcp://b", "mcp://c", "mcp://d"])
         self.assertGreaterEqual(peak[0], 2)
 
+    async def test_unity_ensure_edit_mode_read_console_unique_and_inspect_scene(self):
+        from code_nav import check_csharp_syntax
+
+        ws = Workspace(self.root)
+        play_states: list[dict[str, Any]] = []
+        stop_calls: list[dict[str, Any]] = []
+        console_calls: list[dict[str, Any]] = []
+        exec_codes: list[str] = []
+        console_response: list[Any] = [
+            {
+                "success": True,
+                "data": [
+                    "NullReferenceException: Object reference not set\r\n",
+                    "NullReferenceException: Object reference not set\n",
+                    "NullReferenceException: Object reference not set",
+                    "MissingReferenceException: Car was destroyed",
+                ],
+            }
+        ]
+        inspect_response: list[dict[str, Any]] = [
+            {
+                "success": True,
+                "data": {
+                    "result": {
+                        "scene": "CarObby",
+                        "parentFound": True,
+                        "scanned": 120,
+                        "matched": 2,
+                        "truncated": False,
+                        "objects": [
+                            {"id": 101, "name": "Task1", "path": "CanvasGame/Task1"},
+                            {"id": 102, "name": "Task2", "path": "CanvasGame/Task2"},
+                        ],
+                    }
+                },
+            }
+        ]
+
+        class _HelpersBridge:
+            url = "http://127.0.0.1:9999/mcp"
+
+            async def list_tools(self, search="", include_schema=False):
+                return {"tools": [], "total": 0, "matched": 0, "schemas_included": False}
+
+            async def list_resources(self):
+                return {"resources": [], "templates": []}
+
+            async def read_resource(self, uri, include_binary=False):
+                if uri == "mcpforunity://editor/state":
+                    payload = play_states.pop(0) if len(play_states) > 1 else play_states[0]
+                    return {"uri": uri, "contents": [{"text": json.dumps(payload)}]}
+                return {"uri": uri, "contents": [{"text": "{}"}]}
+
+            async def call_tool(self, name, arguments=None, timeout=60.0, include_binary=False):
+                args = arguments or {}
+                if name == "manage_editor":
+                    stop_calls.append(args)
+                    return {"tool": name, "structured_content": {"success": True}, "content": []}
+                if name == "read_console":
+                    console_calls.append(args)
+                    return {"tool": name, "structured_content": console_response[0], "content": []}
+                if name == "execute_code":
+                    exec_codes.append(str(args.get("code") or ""))
+                    return {"tool": name, "structured_content": inspect_response[0], "content": []}
+                return {"tool": name, "structured_content": {"success": True}, "content": []}
+
+        bridge = _HelpersBridge()
+
+        # 1. ensure_edit_mode when already in Edit Mode (works even in read_only and dry_run)
+        play_states[:] = [
+            {
+                "success": True,
+                "data": {
+                    "editor": {
+                        "play_mode": {"is_playing": False, "is_paused": False, "is_changing": False},
+                        "active_scene": {"name": "CarObby"},
+                    }
+                },
+            }
+        ]
+        ro_edit = await run_unity_code(
+            ws, bridge, "result = unity.ensure_edit_mode()", read_only=True, error_type=UnityBridgeError
+        )
+        self.assertEqual(
+            ro_edit["result"],
+            {"in_edit_mode": True, "was_playing": False, "stopped": False, "active_scene": "CarObby"},
+        )
+        dry_edit = await run_code(
+            ws, "result = unity_ensure_edit_mode()", bridge=bridge, dry_run=True, error_type=UnityBridgeError
+        )
+        self.assertTrue(dry_edit["result"]["in_edit_mode"])
+        self.assertEqual(len(stop_calls), 0)
+
+        # 2. ensure_edit_mode when in Play Mode stops and polls until Edit Mode
+        play_states[:] = [
+            {"data": {"editor": {"play_mode": {"is_playing": True, "is_changing": False}, "active_scene": {"name": "CarObby"}}}},
+            {"data": {"editor": {"play_mode": {"is_playing": True, "is_changing": True}, "active_scene": {"name": "CarObby"}}}},
+            {"data": {"editor": {"play_mode": {"is_playing": False, "is_changing": False}, "active_scene": {"name": "CarObby"}}}},
+        ]
+        stopped_res = await run_unity_code(
+            ws, bridge, "result = unity.ensure_edit_mode(wait_seconds=2.0)", error_type=UnityBridgeError
+        )
+        self.assertEqual(stop_calls, [{"action": "stop"}])
+        self.assertTrue(stopped_res["result"]["in_edit_mode"])
+        self.assertTrue(stopped_res["result"]["was_playing"])
+        self.assertTrue(stopped_res["result"]["stopped"])
+        self.assertEqual(stopped_res["result"]["polls"], 2)
+        self.assertEqual(stopped_res["result"]["active_scene"], "CarObby")
+
+        # 3. ensure_edit_mode blocks stopping Play Mode in read_only and dry_run
+        play_states[:] = [{"isPlaying": True, "scene": "CarObby"}]
+        with self.assertRaises(SandboxError):
+            await run_unity_code(ws, bridge, "unity.ensure_edit_mode()", read_only=True, error_type=UnityBridgeError)
+        with self.assertRaises(SandboxError):
+            await run_code(ws, "unity.ensure_edit_mode()", bridge=bridge, dry_run=True, error_type=UnityBridgeError)
+
+        # 4. read_console_unique deduplicates string entries and dict entries with stacktraces
+        cons_str = await run_unity_code(
+            ws,
+            bridge,
+            'result = unity.read_console_unique(types=["error"], count=25, filter_text="Exception")',
+            error_type=UnityBridgeError,
+        )
+        self.assertEqual(
+            console_calls[-1],
+            {"action": "get", "count": "25", "types": ["error"], "filter_text": "Exception"},
+        )
+        self.assertEqual(cons_str["result"]["total_raw"], 4)
+        self.assertEqual(cons_str["result"]["unique_count"], 2)
+        self.assertEqual(cons_str["result"]["duplicates_collapsed"], 2)
+        self.assertEqual(
+            cons_str["result"]["entries"],
+            [
+                {"message": "NullReferenceException: Object reference not set", "count": 3},
+                {"message": "MissingReferenceException: Car was destroyed", "count": 1},
+            ],
+        )
+
+        console_response[0] = {
+            "success": True,
+            "data": [
+                {"type": "Error", "message": "Boom", "stackTrace": "at A.Foo()"},
+                {"type": "Error", "message": "Boom", "stackTrace": "at A.Foo()"},
+                {"type": "Warning", "message": "Boom", "stackTrace": "at B.Bar()"},
+            ],
+        }
+        cons_dict = await run_unity_code(
+            ws,
+            bridge,
+            'result = unity_read_console_unique(types="all", count=10, include_stacktrace=True)',
+            error_type=UnityBridgeError,
+        )
+        self.assertTrue(console_calls[-1]["include_stacktrace"])
+        self.assertEqual(cons_dict["result"]["unique_count"], 2)
+        self.assertEqual(cons_dict["result"]["duplicates_collapsed"], 1)
+        self.assertEqual(cons_dict["result"]["entries"][0]["count"], 2)
+        self.assertEqual(cons_dict["result"]["entries"][0]["stacktrace"], "at A.Foo()")
+        self.assertEqual(cons_dict["result"]["entries"][1]["type"], "Warning")
+
+        # 5. inspect_scene generates valid C# 6 code (no top-level using), auto-fills components from component+fields, and unwraps result
+        insp_script = """
+r1 = unity.inspect_scene(
+    names=["Task1", "Task2"],
+    name_prefix="Task",
+    parent_path='CanvasGame/Panel "Main"',
+    components=["RectTransform", "Image"],
+    max_objects=20,
+)
+r2 = unity_inspect_scene(
+    component="TrainingPlayer",
+    fields=["task", "arrow"],
+    include_inactive=False,
+)
+result = {"r1": r1, "r2": r2}
+"""
+        insp_reply = await run_unity_code(ws, bridge, insp_script, error_type=UnityBridgeError)
+        self.assertTrue(insp_reply["result"]["r1"]["success"])
+        self.assertEqual(insp_reply["result"]["r1"]["matched"], 2)
+        self.assertEqual(insp_reply["result"]["r1"]["objects"][0]["name"], "Task1")
+        self.assertEqual(len(exec_codes), 2)
+
+        for idx, generated_cs in enumerate(exec_codes):
+            wrapped_cs = f"public class _Check_{idx} {{\npublic object Run() {{\n{generated_cs}\n}}\n}}\n"
+            chk = check_csharp_syntax(wrapped_cs, f"generated_{idx}.cs")
+            self.assertTrue(chk["ok"], chk)
+            self.assertNotIn("\nusing ", generated_cs)
+
+        self.assertIn('"Task1", "Task2"', exec_codes[0])
+        self.assertIn(r'CanvasGame/Panel \"Main\"', exec_codes[0])
+        self.assertIn('"RectTransform", "Image"', exec_codes[0])
+        # Second call had component="TrainingPlayer" + fields without explicit components -> auto-populated inspectComps
+        self.assertIn('var inspectComps = new string[] { "TrainingPlayer" };', exec_codes[1])
+        self.assertIn('var fieldFilters = new string[] { "task", "arrow" };', exec_codes[1])
+        self.assertIn("bool includeInactive = false;", exec_codes[1])
+
+        # 6. inspect_scene returns structured failure when execute_code fails logically
+        inspect_response[0] = {"success": False, "error": "Compilation failed"}
+        fail_insp = await run_unity_code(
+            ws, bridge, 'result = unity.inspect_scene(name_prefix="Task")', error_type=UnityBridgeError
+        )
+        self.assertFalse(fail_insp["result"]["success"])
+        self.assertIn("Compilation failed", fail_insp["result"]["error"])
+        self.assertEqual(fail_insp["result"]["objects"], [])
+
+        # 7. inspect_scene & read_console_unique are blocked in read_only and dry_run (call_tool guards)
+        for blocked_script in (
+            'unity.inspect_scene(name_prefix="Task")',
+            'unity.read_console_unique(types=["error"])',
+        ):
+            with self.subTest(blocked_script=blocked_script):
+                with self.assertRaises(SandboxError):
+                    await run_unity_code(ws, bridge, blocked_script, read_only=True, error_type=UnityBridgeError)
+                with self.assertRaises(SandboxError):
+                    await run_code(ws, blocked_script, bridge=bridge, dry_run=True, error_type=UnityBridgeError)
+
+        # 8. Input validation raises SandboxError/ValueError cleanly
+        for bad_script in (
+            "unity.ensure_edit_mode(wait_seconds=-1)",
+            "unity.read_console_unique(count=0)",
+            'unity.read_console_unique(types=["invalid_level"])',
+            "unity.inspect_scene(max_objects=500)",
+        ):
+            with self.subTest(bad_script=bad_script):
+                with self.assertRaises(SandboxError):
+                    await run_unity_code(ws, bridge, bad_script, error_type=UnityBridgeError)
+
     async def test_unified_run_code_and_code_mode_flag_with_unity_mcp(self):
         (self.root / "scene_config.json").write_text('{"scene": "OldScene"}\n', encoding="utf-8")
 

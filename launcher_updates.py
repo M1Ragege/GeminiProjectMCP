@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 RELEASES_URL = "https://github.com/M1Ragege/GeminiProjectMCP/releases"
 RELEASE_URL_PATTERN = re.compile(re.escape(RELEASES_URL) + r"/tag/v?(\d{1,6}\.\d{1,6}\.\d{1,6})")
 

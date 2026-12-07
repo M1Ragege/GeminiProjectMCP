@@ -3,6 +3,7 @@
 import atexit
 import codecs
 from collections import OrderedDict, deque
+import copy
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -17,6 +18,8 @@ import stat
 import tempfile
 import threading
 import time
+
+from code_nav import detect_language, extract_outline, resolve_symbol
 
 
 FILE_LIMIT = 8 * 1024 * 1024
@@ -40,6 +43,10 @@ SEARCH_SINGLE_READ_THRESHOLD = 128 * 1024
 SEARCH_CACHE_MAX_FILE_BYTES = 256 * 1024
 SEARCH_CACHE_MAX_TOTAL_BYTES = 32 * 1024 * 1024
 SEARCH_CACHE_MIN_AGE_NS = 1_000_000_000
+OUTLINE_CACHE_MAX_ENTRIES = 128
+DIR_CACHE_TTL_SECONDS = 30.0
+DIR_CACHE_MAX_DIRS = 8_000
+DIR_CACHE_MIN_AGE_NS = 1_000_000_000
 NEWLINE = re.compile(r"\r\n|\n|\r")
 EXACT_NEWLINE = r"(?:\r\n|(?<!\r)\n|\r(?!\n))"
 DEVICE_NAME = re.compile(r"(?i)^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$")
@@ -274,6 +281,16 @@ class Workspace:
         # reports creation time from WIN32_FIND_DATA while os.fstat() reports change time.
         self._search_cache: OrderedDict[str, tuple[int, int, bytes | None, int]] = OrderedDict()
         self._search_cache_bytes = 0
+        self._outline_cache: OrderedDict[tuple[str, bool, bool], tuple[int, int, dict]] = OrderedDict()
+        # Directory entry cache: rel_dir -> (expires_monotonic, tuple_of_entries)
+        self._dir_cache: OrderedDict[str, tuple[float, tuple[tuple, ...]]] = OrderedDict()
+
+    @staticmethod
+    def _norm_cache_key(relative: str) -> str:
+        key = relative.replace("\\", "/").strip("/")
+        while key.startswith("./"):
+            key = key[2:].lstrip("/")
+        return key
 
     def _cache_get_search_raw(
         self,
@@ -322,10 +339,188 @@ class Workspace:
             for rel in rel_paths:
                 if not isinstance(rel, str):
                     continue
-                key = rel.replace("\\", "/").strip("/")
+                key = self._norm_cache_key(rel)
                 old = self._search_cache.pop(key, None)
                 if old is not None and old[2] is not None:
                     self._search_cache_bytes -= len(old[2])
+                for inc_f in (True, False):
+                    for inc_n in (True, False):
+                        self._outline_cache.pop((key, inc_f, inc_n), None)
+                parent_dir = key.rsplit("/", 1)[0] if "/" in key else ""
+                self._dir_cache.pop(parent_dir, None)
+                self._dir_cache.pop(key, None)
+                if key:
+                    prefix = key + "/"
+                    stale_dirs = [k for k in self._dir_cache if k.startswith(prefix)]
+                    for k in stale_dirs:
+                        self._dir_cache.pop(k, None)
+
+    def _cache_get_dir(self, rel_dir: str, now: float) -> tuple[tuple, ...] | None:
+        if DIR_CACHE_TTL_SECONDS <= 0 or DIR_CACHE_MAX_DIRS <= 0:
+            return None
+        with self._search_cache_lock:
+            entry = self._dir_cache.get(rel_dir)
+            if entry is None:
+                return None
+            expires_at, items = entry
+            if now < expires_at:
+                self._dir_cache.move_to_end(rel_dir)
+                return items
+            self._dir_cache.pop(rel_dir, None)
+            return None
+
+    def _cache_put_dir(
+        self,
+        rel_dir: str,
+        folder_mtime_ns: int,
+        items: tuple[tuple, ...],
+        now: float,
+        now_ns: int,
+    ) -> None:
+        if DIR_CACHE_TTL_SECONDS <= 0 or DIR_CACHE_MAX_DIRS <= 0:
+            return
+        if DIR_CACHE_MIN_AGE_NS > 0 and (now_ns - folder_mtime_ns) < DIR_CACHE_MIN_AGE_NS:
+            return
+        expires_at = now + DIR_CACHE_TTL_SECONDS
+        with self._search_cache_lock:
+            self._dir_cache.pop(rel_dir, None)
+            self._dir_cache[rel_dir] = (expires_at, items)
+            while len(self._dir_cache) > DIR_CACHE_MAX_DIRS:
+                self._dir_cache.popitem(last=False)
+
+    def _scan_dir_entries(
+        self,
+        folder: Path,
+        folder_rel: str,
+        folder_mtime_ns: int,
+        now: float,
+        now_ns: int,
+        *,
+        remaining_scan: int,
+        deadline: float | None = None,
+    ) -> tuple[tuple[tuple, ...], bool, bool]:
+        """Return (entries_tuple, hit_scan_limit, hit_deadline) using TTL dir cache when valid."""
+        cached = self._cache_get_dir(folder_rel, now)
+        if cached is not None:
+            if len(cached) > remaining_scan:
+                return cached[:remaining_scan], True, False
+            return cached, False, False
+
+        items: list[tuple] = []
+        hit_scan_limit = False
+        hit_deadline = False
+        count = 0
+        with os.scandir(folder) as stream:
+            for entry in stream:
+                if count >= remaining_scan:
+                    hit_scan_limit = True
+                    break
+                if deadline is not None and (count & 511) == 0 and time.monotonic() > deadline:
+                    hit_deadline = True
+                    break
+                count += 1
+                try:
+                    name = entry.name
+                    entry_folded = name.casefold()
+                    if entry_folded == ".git" or entry.is_symlink():
+                        items.append(("s",))
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry_folded in SKIP_SEARCH:
+                            items.append(("s",))
+                            continue
+                        is_junc = getattr(entry, "is_junction", None)
+                        if is_junc is not None and is_junc():
+                            items.append(("s",))
+                            continue
+                        info = entry.stat(follow_symlinks=False)
+                        if is_link(info) or not stat.S_ISDIR(info.st_mode):
+                            items.append(("s",))
+                            continue
+                        entry_path = Path(entry.path)
+                        if self.filter_secrets and is_sensitive_directory(entry_path):
+                            items.append(("s",))
+                            continue
+                        rel_dir = f"{folder_rel}/{name}" if folder_rel else name
+                        items.append(("d", entry_folded, name, entry_path, rel_dir, info.st_mtime_ns))
+                        continue
+                    if self.filter_secrets and is_sensitive_file_name(name):
+                        items.append(("s",))
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        items.append(("s",))
+                        continue
+                    info = entry.stat(follow_symlinks=False)
+                    if is_link(info) or not stat.S_ISREG(info.st_mode):
+                        items.append(("s",))
+                        continue
+                    rel_name = f"{folder_rel}/{name}" if folder_rel else name
+                    _, ext = os.path.splitext(entry_folded)
+                    is_dev = bool(DEVICE_NAME.fullmatch(name.split(".", 1)[0].rstrip()))
+                    nlink_ok = info.st_nlink in (0, 1)
+                    items.append((
+                        "f",
+                        entry_folded,
+                        name,
+                        ext,
+                        Path(entry.path),
+                        rel_name,
+                        info.st_size,
+                        info.st_dev,
+                        info.st_ino,
+                        info.st_mtime_ns,
+                        info.st_ctime_ns,
+                        is_dev,
+                        nlink_ok,
+                    ))
+                except (OSError, WorkspaceError):
+                    items.append(("s",))
+                    continue
+
+        result_tuple = tuple(items)
+        if not hit_scan_limit and not hit_deadline:
+            self._cache_put_dir(folder_rel, folder_mtime_ns, result_tuple, now, now_ns)
+        return result_tuple, hit_scan_limit, hit_deadline
+
+    def _cache_get_outline(
+        self,
+        rel_key: str,
+        include_fields: bool,
+        include_nested: bool,
+        mtime_ns: int,
+        st_size: int,
+    ) -> dict | None:
+        cache_key = (rel_key, include_fields, include_nested)
+        with self._search_cache_lock:
+            entry = self._outline_cache.get(cache_key)
+            if entry is None:
+                return None
+            c_mtime, c_size, c_payload = entry
+            if c_mtime == mtime_ns and c_size == st_size:
+                self._outline_cache.move_to_end(cache_key)
+                return copy.deepcopy(c_payload)
+            return None
+
+    def _cache_put_outline(
+        self,
+        rel_key: str,
+        include_fields: bool,
+        include_nested: bool,
+        mtime_ns: int,
+        st_size: int,
+        payload: dict,
+    ) -> None:
+        if OUTLINE_CACHE_MAX_ENTRIES <= 0:
+            return
+        if SEARCH_CACHE_MIN_AGE_NS > 0 and (time.time_ns() - mtime_ns) < SEARCH_CACHE_MIN_AGE_NS:
+            return
+        cache_key = (rel_key, include_fields, include_nested)
+        stored = copy.deepcopy(payload)
+        with self._search_cache_lock:
+            self._outline_cache.pop(cache_key, None)
+            self._outline_cache[cache_key] = (mtime_ns, st_size, stored)
+            while len(self._outline_cache) > OUTLINE_CACHE_MAX_ENTRIES:
+                self._outline_cache.popitem(last=False)
 
     def _target(self, relative, *, missing_leaf=False):
         if not isinstance(relative, str) or not 1 <= len(relative) <= 1024:
@@ -986,9 +1181,11 @@ class Workspace:
         if not stat.S_ISDIR(target_info.st_mode):
             raise WorkspaceError("Укажите папку или файл в проекте.")
 
-        # Phase 1: fast os.scandir BFS discovery with code-first 3-tier priority bucketing when glob='*'
+        # Phase 1: fast cached os.scandir BFS discovery with code-first 3-tier priority bucketing when glob='*'
         target_rel = "" if target == self.root else target.relative_to(self.root).as_posix()
-        pending = deque([(target, target_rel, True)])
+        pending = deque([(target, target_rel, target_info.st_mtime_ns)])
+        now_mono = time.monotonic()
+        now_ns = time.time_ns()
         tier1_code: list[tuple[Path, str, int, int, int, int, int]] = []
         tier1_data: list[tuple[Path, str, int, int, int, int, int]] = []
         tier2: list[tuple[Path, str, int, int, int, int, int]] = []
@@ -999,108 +1196,99 @@ class Workspace:
             if time.monotonic() > effective_deadline:
                 discovery_truncated_reason = "deadline"
                 break
-            folder, folder_rel, needs_lstat = pending.popleft()
+            if scanned >= SEARCH_SCAN_LIMIT:
+                discovery_truncated_reason = "scan_limit"
+                break
+            folder, folder_rel, folder_mtime_ns = pending.popleft()
             try:
-                if needs_lstat:
-                    folder_info = folder.lstat()
-                    if is_link(folder_info) or not stat.S_ISDIR(folder_info.st_mode):
-                        continue
-                    if folder == self.root and (folder_info.st_dev, folder_info.st_ino) != self.root_identity:
-                        raise WorkspaceError("Рабочая папка изменилась. Выберите её заново.")
                 subdirs = []
                 folder_t1_code = []
                 folder_t1_data = []
                 folder_t2 = []
                 folder_t3_meta = []
                 folder_t3_heavy = []
-                with os.scandir(folder) as stream:
-                    for entry in stream:
-                        if scanned >= SEARCH_SCAN_LIMIT:
-                            discovery_truncated_reason = "scan_limit"
-                            break
-                        if (scanned & 511) == 0 and time.monotonic() > effective_deadline:
-                            discovery_truncated_reason = "deadline"
-                            break
-                        scanned += 1
-                        try:
-                            name = entry.name
-                            entry_folded = name.casefold()
-                            if entry_folded == ".git" or entry.is_symlink():
-                                continue
-                            if entry.is_dir(follow_symlinks=False):
-                                if entry_folded in SKIP_SEARCH:
-                                    continue
-                                is_junc = getattr(entry, "is_junction", None)
-                                if is_junc is not None and is_junc():
-                                    continue
-                                rel_dir = f"{folder_rel}/{name}" if folder_rel else name
-                                if exclude_patterns and self._is_excluded(
-                                    entry_folded, rel_dir.casefold(), exclude_patterns, is_dir=True
-                                ):
-                                    continue
-                                info = entry.stat(follow_symlinks=False)
-                                if is_link(info) or not stat.S_ISDIR(info.st_mode):
-                                    continue
-                                entry_path = Path(entry.path)
-                                if self.filter_secrets and is_sensitive_directory(entry_path):
-                                    continue
-                                subdirs.append((entry_folded, name, entry_path, rel_dir))
-                                continue
-                            ext = ""
-                            if match_all:
-                                _, ext = os.path.splitext(entry_folded)
-                                if ext in BINARY_SEARCH_EXTENSIONS:
-                                    continue
-                            else:
-                                matched = bool(fast_suffix_tuple and entry_folded.endswith(fast_suffix_tuple))
-                                if not matched and glob_patterns:
-                                    matched = any(fnmatch.fnmatchcase(entry_folded, pat) for pat in glob_patterns)
-                                if not matched:
-                                    continue
-                            if self.filter_secrets and is_sensitive_file_name(name):
-                                continue
-                            if not entry.is_file(follow_symlinks=False):
-                                continue
-                            rel_name = f"{folder_rel}/{name}" if folder_rel else name
-                            if exclude_patterns and self._is_excluded(entry_folded, rel_name.casefold(), exclude_patterns):
-                                continue
-                            if DEVICE_NAME.fullmatch(name.split(".", 1)[0].rstrip()):
-                                continue
-                            info = entry.stat(follow_symlinks=False)
-                            # Note: on Windows DirEntry.stat() populates st_nlink=0; real st_nlink is enforced by fstat().
-                            if (is_link(info) or not stat.S_ISREG(info.st_mode) or
-                                    info.st_nlink not in (0, 1) or info.st_size > SEARCH_STREAM_FILE_LIMIT):
-                                continue
-                            cand = (
-                                entry_folded,
-                                name,
-                                Path(entry.path),
-                                rel_name,
-                                info.st_size,
-                                info.st_dev,
-                                info.st_ino,
-                                info.st_mtime_ns,
-                                info.st_ctime_ns,
-                            )
-                            if match_all:
-                                if ext in SEARCH_TIER3_HEAVY_EXTENSIONS:
-                                    folder_t3_heavy.append(cand)
-                                elif ext in SEARCH_TIER3_EXTENSIONS:
-                                    folder_t3_meta.append(cand)
-                                elif ext in SEARCH_TIER2_EXTENSIONS:
-                                    folder_t2.append(cand)
-                                elif ext in SEARCH_TIER1_CODE_EXTENSIONS:
-                                    folder_t1_code.append(cand)
-                                else:
-                                    folder_t1_data.append(cand)
-                            else:
-                                folder_t1_code.append(cand)
-                        except (OSError, WorkspaceError):
+                dir_entries, hit_scan_limit, hit_deadline = self._scan_dir_entries(
+                    folder,
+                    folder_rel,
+                    folder_mtime_ns,
+                    now_mono,
+                    now_ns,
+                    remaining_scan=SEARCH_SCAN_LIMIT - scanned,
+                    deadline=effective_deadline,
+                )
+                scanned += len(dir_entries)
+                for rec in dir_entries:
+                    kind = rec[0]
+                    if kind == "s":
+                        continue
+                    if kind == "d":
+                        _, entry_folded, name, entry_path, rel_dir, sub_mtime_ns = rec
+                        if exclude_patterns and self._is_excluded(
+                            entry_folded, rel_dir.casefold(), exclude_patterns, is_dir=True
+                        ):
                             continue
+                        subdirs.append((entry_folded, name, entry_path, rel_dir, sub_mtime_ns))
+                        continue
+                    (
+                        _,
+                        entry_folded,
+                        name,
+                        ext,
+                        entry_path,
+                        rel_name,
+                        st_size,
+                        st_dev,
+                        st_ino,
+                        st_mtime_ns,
+                        st_ctime_ns,
+                        is_dev,
+                        nlink_ok,
+                    ) = rec
+                    if match_all:
+                        if ext in BINARY_SEARCH_EXTENSIONS:
+                            continue
+                    else:
+                        matched = bool(fast_suffix_tuple and entry_folded.endswith(fast_suffix_tuple))
+                        if not matched and glob_patterns:
+                            matched = any(fnmatch.fnmatchcase(entry_folded, pat) for pat in glob_patterns)
+                        if not matched:
+                            continue
+                    if exclude_patterns and self._is_excluded(entry_folded, rel_name.casefold(), exclude_patterns):
+                        continue
+                    if is_dev or not nlink_ok or st_size > SEARCH_STREAM_FILE_LIMIT:
+                        continue
+                    cand = (
+                        entry_folded,
+                        name,
+                        entry_path,
+                        rel_name,
+                        st_size,
+                        st_dev,
+                        st_ino,
+                        st_mtime_ns,
+                        st_ctime_ns,
+                    )
+                    if match_all:
+                        if ext in SEARCH_TIER3_HEAVY_EXTENSIONS:
+                            folder_t3_heavy.append(cand)
+                        elif ext in SEARCH_TIER3_EXTENSIONS:
+                            folder_t3_meta.append(cand)
+                        elif ext in SEARCH_TIER2_EXTENSIONS:
+                            folder_t2.append(cand)
+                        elif ext in SEARCH_TIER1_CODE_EXTENSIONS:
+                            folder_t1_code.append(cand)
+                        else:
+                            folder_t1_data.append(cand)
+                    else:
+                        folder_t1_code.append(cand)
+                if hit_deadline:
+                    discovery_truncated_reason = "deadline"
+                elif hit_scan_limit:
+                    discovery_truncated_reason = "scan_limit"
                 if subdirs:
                     subdirs.sort(key=lambda item: (item[0], item[1]))
-                    for _, _, entry_path, rel_dir in subdirs:
-                        pending.append((entry_path, rel_dir, False))
+                    for _, _, entry_path, rel_dir, sub_mtime_ns in subdirs:
+                        pending.append((entry_path, rel_dir, sub_mtime_ns))
                 if folder_t1_code:
                     folder_t1_code.sort(key=lambda item: (item[0], item[1]))
                     tier1_code.extend((c[2], c[3], c[4], c[5], c[6], c[7], c[8]) for c in folder_t1_code)
@@ -1345,7 +1533,21 @@ class Workspace:
         file_bytes: int | None = None,
     ) -> dict:
         if start > max(1, total_lines):
-            raise WorkspaceError(f"В файле {total_lines} строк.")
+            eof_result = {
+                "path": relative,
+                "sha256": sha256,
+                "start_line": start,
+                "end_line": total_lines,
+                "total_lines": total_lines,
+                "next_line": None,
+                "eof": True,
+                "text": "",
+            }
+            if read_only_large:
+                eof_result["read_only_large"] = True
+                if file_bytes is not None:
+                    eof_result["bytes"] = file_bytes
+            return eof_result
         if column != 1 and (not window or column > len(window[0])):
             raise WorkspaceError("Начальный столбец находится за концом строки.")
         end = start - 1
@@ -1597,90 +1799,72 @@ class Workspace:
         if not isinstance(max_files, int) or isinstance(max_files, bool) or not 1 <= max_files <= 2000:
             raise WorkspaceError("Укажите max_files от 1 до 2000.")
         exclude_patterns = self._normalize_exclude(exclude)
-        root_folder = self._directory(relative)
+        root_folder, root_info = self._target(relative)
+        if not stat.S_ISDIR(root_info.st_mode):
+            raise WorkspaceError("Укажите папку в проекте.")
         root_rel = "" if root_folder == self.root else root_folder.relative_to(self.root).as_posix()
-        pending = deque([(root_folder, root_rel, True)])
+        pending = deque([(root_folder, root_rel, root_info.st_mtime_ns)])
+        now_mono = time.monotonic()
+        now_ns = time.time_ns()
         files = []
         scanned = 0
         while pending:
             if deadline is not None and time.monotonic() > deadline:
                 raise WorkspaceError("Превышено время обхода файлов.")
-            folder, folder_rel, needs_lstat = pending.popleft()
+            if scanned >= SEARCH_SCAN_LIMIT:
+                return files
+            folder, folder_rel, folder_mtime_ns = pending.popleft()
             try:
-                if needs_lstat:
-                    folder_info = folder.lstat()
-                    if is_link(folder_info) or not stat.S_ISDIR(folder_info.st_mode):
-                        continue
-                    if folder == self.root and (folder_info.st_dev, folder_info.st_ino) != self.root_identity:
-                        raise WorkspaceError("Рабочая папка изменилась. Выберите её заново.")
                 subdirs = []
                 matched_files = []
-                with os.scandir(folder) as stream:
-                    for entry in stream:
-                        if scanned >= SEARCH_SCAN_LIMIT:
-                            if matched_files:
-                                matched_files.sort(key=lambda item: (item[0], item[1]))
-                                for _, _, rel_posix in matched_files:
-                                    files.append(rel_posix)
-                                    if len(files) >= max_files:
-                                        break
-                            return files
-                        scanned += 1
-                        if (scanned & 1023) == 0 and deadline is not None and time.monotonic() > deadline:
-                            raise WorkspaceError("Превышено время обхода файлов.")
-                        try:
-                            name = entry.name
-                            entry_folded = name.casefold()
-                            if entry_folded == ".git" or entry.is_symlink():
-                                continue
-                            if entry.is_dir(follow_symlinks=False):
-                                if entry_folded in SKIP_SEARCH:
-                                    continue
-                                is_junc = getattr(entry, "is_junction", None)
-                                if is_junc is not None and is_junc():
-                                    continue
-                                rel_dir = f"{folder_rel}/{name}" if folder_rel else name
-                                if exclude_patterns and self._is_excluded(
-                                    entry_folded, rel_dir.casefold(), exclude_patterns, is_dir=True
-                                ):
-                                    continue
-                                info = entry.stat(follow_symlinks=False)
-                                if is_link(info) or not stat.S_ISDIR(info.st_mode):
-                                    continue
-                                entry_path = Path(entry.path)
-                                if self.filter_secrets and is_sensitive_directory(entry_path):
-                                    continue
-                                subdirs.append((entry_folded, name, entry_path, rel_dir))
-                                continue
-                            if not match_all:
-                                matched = bool(fast_suffix_tuple and entry_folded.endswith(fast_suffix_tuple))
-                                if not matched and glob_patterns:
-                                    matched = any(fnmatch.fnmatchcase(entry_folded, pat) for pat in glob_patterns)
-                                if not matched:
-                                    continue
-                            if self.filter_secrets and is_sensitive_file_name(name):
-                                continue
-                            if not entry.is_file(follow_symlinks=False):
-                                continue
-                            rel_posix = f"{folder_rel}/{name}" if folder_rel else name
-                            if exclude_patterns and self._is_excluded(entry_folded, rel_posix.casefold(), exclude_patterns):
-                                continue
-                            info = entry.stat(follow_symlinks=False)
-                            if is_link(info) or not stat.S_ISREG(info.st_mode):
-                                continue
-                            matched_files.append((entry_folded, name, rel_posix))
-                        except (OSError, WorkspaceError):
+                dir_entries, hit_scan_limit, hit_deadline = self._scan_dir_entries(
+                    folder,
+                    folder_rel,
+                    folder_mtime_ns,
+                    now_mono,
+                    now_ns,
+                    remaining_scan=SEARCH_SCAN_LIMIT - scanned,
+                    deadline=deadline,
+                )
+                if hit_deadline:
+                    raise WorkspaceError("Превышено время обхода файлов.")
+                scanned += len(dir_entries)
+                for rec in dir_entries:
+                    kind = rec[0]
+                    if kind == "s":
+                        continue
+                    if kind == "d":
+                        _, entry_folded, name, entry_path, rel_dir, sub_mtime_ns = rec
+                        if exclude_patterns and self._is_excluded(
+                            entry_folded, rel_dir.casefold(), exclude_patterns, is_dir=True
+                        ):
                             continue
-                if subdirs:
-                    subdirs.sort(key=lambda item: (item[0], item[1]))
-                    for _, _, entry_path, rel_dir in subdirs:
-                        pending.append((entry_path, rel_dir, False))
+                        subdirs.append((entry_folded, name, entry_path, rel_dir, sub_mtime_ns))
+                        continue
+                    entry_folded = rec[1]
+                    name = rec[2]
+                    rel_posix = rec[5]
+                    if not match_all:
+                        matched = bool(fast_suffix_tuple and entry_folded.endswith(fast_suffix_tuple))
+                        if not matched and glob_patterns:
+                            matched = any(fnmatch.fnmatchcase(entry_folded, pat) for pat in glob_patterns)
+                        if not matched:
+                            continue
+                    if exclude_patterns and self._is_excluded(entry_folded, rel_posix.casefold(), exclude_patterns):
+                        continue
+                    matched_files.append((entry_folded, name, rel_posix))
                 if matched_files:
                     matched_files.sort(key=lambda item: (item[0], item[1]))
                     for _, _, rel_posix in matched_files:
                         files.append(rel_posix)
                         if len(files) >= max_files:
                             return files
+                if hit_scan_limit:
+                    return files
+                if subdirs:
+                    subdirs.sort(key=lambda item: (item[0], item[1]))
+                    for _, _, entry_path, rel_dir, sub_mtime_ns in subdirs:
+                        pending.append((entry_path, rel_dir, sub_mtime_ns))
             except (OSError, WorkspaceError):
                 if folder == root_folder:
                     raise
@@ -1710,6 +1894,184 @@ class Workspace:
         }
         return payload, len(version.raw)
 
+    def file_info_with_bytes(self, relative):
+        target = self._file(relative)
+        st = target.stat()
+        lang = detect_language(relative)
+        if st.st_size > FILE_LIMIT:
+            return {
+                "path": relative,
+                "sha256": None,
+                "bytes": st.st_size,
+                "total_lines": None,
+                "language": lang,
+                "read_only_large": True,
+            }, 0
+        version = self._read(relative)
+        payload = {
+            "path": relative,
+            "sha256": version.sha256,
+            "bytes": len(version.raw),
+            "language": lang,
+        }
+        try:
+            text = NEWLINE.sub("\n", version.text)
+        except WorkspaceError:
+            payload["total_lines"] = None
+            payload["binary"] = True
+        else:
+            payload["total_lines"] = 0 if not text else (text.count("\n") + (0 if text.endswith("\n") else 1))
+        return payload, len(version.raw)
+
+    def file_outline_with_bytes(
+        self,
+        relative,
+        *,
+        include_fields: bool = True,
+        include_nested: bool = False,
+    ):
+        if not isinstance(include_fields, bool):
+            raise WorkspaceError("include_fields должен быть булевым значением.")
+        if not isinstance(include_nested, bool):
+            raise WorkspaceError("include_nested должен быть булевым значением.")
+        target = self._file(relative)
+        st = target.stat()
+        rel_key = self._norm_cache_key(relative)
+        cached = self._cache_get_outline(rel_key, include_fields, include_nested, st.st_mtime_ns, st.st_size)
+        if cached is not None:
+            cached["path"] = relative
+            return cached, 0
+        version = self._read(relative)
+        text = NEWLINE.sub("\n", version.text)
+        try:
+            outline = extract_outline(
+                text, relative, include_fields=include_fields, include_nested=include_nested
+            )
+        except ValueError as exc:
+            raise WorkspaceError(str(exc)) from None
+        payload = {
+            "path": relative,
+            "sha256": version.sha256,
+            "bytes": len(version.raw),
+            "language": outline["language"],
+            "total_lines": outline["total_lines"],
+            "symbol_count": len(outline["symbols"]),
+            "symbols": outline["symbols"],
+        }
+        if outline.get("parse_fallback"):
+            payload["parse_fallback"] = True
+        if outline.get("syntax_error"):
+            payload["syntax_error"] = outline["syntax_error"]
+        if version.info.st_mtime_ns == st.st_mtime_ns and version.info.st_size == st.st_size:
+            self._cache_put_outline(
+                rel_key, include_fields, include_nested, version.info.st_mtime_ns, version.info.st_size, payload
+            )
+        return payload, len(version.raw)
+
+    def read_symbol_with_bytes(
+        self,
+        relative,
+        name: str,
+        *,
+        include_attributes: bool = True,
+        max_chars: int = 200_000,
+    ):
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 200:
+            raise WorkspaceError("Укажите непустое имя символа длиной до 200 символов.")
+        if not isinstance(include_attributes, bool):
+            raise WorkspaceError("include_attributes должен быть булевым значением.")
+        if not isinstance(max_chars, int) or isinstance(max_chars, bool) or not 1 <= max_chars <= 1_000_000:
+            raise WorkspaceError("Укажите max_chars от 1 до 1 000 000.")
+
+        version = self._read(relative)
+        text = NEWLINE.sub("\n", version.text)
+        rel_key = self._norm_cache_key(relative)
+
+        def _load_symbols(inc_nested: bool) -> tuple[list[dict], str]:
+            cached = self._cache_get_outline(
+                rel_key, True, inc_nested, version.info.st_mtime_ns, version.info.st_size
+            )
+            if cached is not None:
+                return cached["symbols"], cached["language"]
+            try:
+                outline = extract_outline(text, relative, include_fields=True, include_nested=inc_nested)
+            except ValueError as exc:
+                raise WorkspaceError(str(exc)) from None
+            syms = outline["symbols"]
+            lang = outline["language"]
+            cache_payload = {
+                "path": relative,
+                "sha256": version.sha256,
+                "bytes": len(version.raw),
+                "language": lang,
+                "total_lines": outline["total_lines"],
+                "symbol_count": len(syms),
+                "symbols": syms,
+            }
+            if outline.get("parse_fallback"):
+                cache_payload["parse_fallback"] = True
+            if outline.get("syntax_error"):
+                cache_payload["syntax_error"] = outline["syntax_error"]
+            self._cache_put_outline(
+                rel_key, True, inc_nested, version.info.st_mtime_ns, version.info.st_size, cache_payload
+            )
+            return syms, lang
+
+        # Check compact cached outline first (reuses default file_outline cache); fallback to nested where supported
+        symbols, language = _load_symbols(False)
+        try:
+            sym, extra = resolve_symbol(symbols, name)
+        except LookupError as first_exc:
+            if language in ("python", "lua", "javascript", "typescript"):
+                nested_symbols, language = _load_symbols(True)
+                try:
+                    sym, extra = resolve_symbol(nested_symbols, name)
+                except LookupError as exc:
+                    raise WorkspaceError(str(exc)) from None
+            else:
+                raise WorkspaceError(str(first_exc)) from None
+
+        if not text:
+            lines = []
+        else:
+            lines = text.split("\n")
+            if text.endswith("\n"):
+                lines = lines[:-1]
+        total_lines = len(lines)
+        start_line = sym.get("attr_line", sym["line"]) if include_attributes else sym["line"]
+        start_line = max(1, min(start_line, max(1, total_lines)))
+        end_line = max(start_line, min(sym["end_line"], total_lines))
+        body_lines = lines[start_line - 1:end_line]
+        sym_text = "\n".join(body_lines) + ("\n" if body_lines else "")
+        truncated = len(sym_text) > max_chars
+
+        payload = {
+            "path": relative,
+            "sha256": version.sha256,
+            "language": language,
+            "name": sym["name"],
+            "qualified": sym["qualified"],
+            "kind": sym["kind"],
+            "signature": sym["signature"],
+            "start_line": start_line,
+            "end_line": end_line,
+            "total_lines": total_lines,
+            "truncated": truncated,
+            "text": sym_text[:max_chars],
+        }
+        if sym.get("parent"):
+            payload["parent"] = sym["parent"]
+        if extra:
+            payload["overloads"] = [
+                {
+                    "line": item.get("attr_line", item["line"]) if include_attributes else item["line"],
+                    "end_line": item["end_line"],
+                    "signature": item["signature"],
+                }
+                for item in extra[:10]
+            ]
+        return payload, len(version.raw)
+
     def _read_for_edit(self, relative, expected_sha):
         if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
             raise WorkspaceError("Передайте sha256 из результата read_file.")
@@ -1717,6 +2079,120 @@ class Workspace:
         if before.sha256 != expected_sha:
             raise WorkspaceError("Версия файла изменилась. Сначала прочитайте файл заново.")
         return before
+
+    @staticmethod
+    def _line_number_at(original: str, offset: int) -> int:
+        return len(NEWLINE.findall(original, 0, offset)) + 1
+
+    @staticmethod
+    def _format_ambiguous_match_error(original: str, pattern: re.Pattern, *, prefix: str = "") -> str:
+        hits: list[tuple[int, int]] = []
+        pos = 0
+        more = False
+        while True:
+            found = pattern.search(original, pos)
+            if found is None:
+                break
+            if len(hits) >= 50:
+                more = True
+                break
+            hits.append((found.start(), found.end()))
+            pos = found.start() + 1
+
+        count_lbl = f"{len(hits)}+ совпадений" if more else f"{len(hits)} совпадений"
+        header = (
+            f"{prefix}фрагмент old_text встречается несколько раз ({count_lbl}). Добавьте контекст:"
+            if prefix
+            else f"Фрагмент old_text встречается несколько раз ({count_lbl}). Добавьте контекст:"
+        )
+        orig_lines = NEWLINE.sub("\n", original).split("\n")
+        details: list[str] = []
+        for start, end in hits[:6]:
+            s_line = Workspace._line_number_at(original, start)
+            e_line = Workspace._line_number_at(original, max(start, end - 1))
+            span_lbl = f"L{s_line}" if s_line == e_line else f"L{s_line}-L{e_line}"
+            line_txt = orig_lines[s_line - 1].strip()[:100] if 1 <= s_line <= len(orig_lines) else ""
+            prev_hint = ""
+            for p_idx in range(s_line - 2, max(-1, s_line - 6), -1):
+                cand = orig_lines[p_idx].strip()
+                if cand and any(ch.isalnum() for ch in cand):
+                    prev_hint = f" (после L{p_idx + 1} «{cand[:70]}»)"
+                    break
+            details.append(f"  {span_lbl}{prev_hint}: {line_txt}")
+        if len(hits) > 6 or more:
+            details.append("  ...")
+        return header + "\n" + "\n".join(details)
+
+    @staticmethod
+    def _format_not_found_error(original: str, old: str, *, prefix: str = "") -> str:
+        base = (
+            f"{prefix}точный фрагмент old_text не найден в файле."
+            if prefix
+            else "Точный фрагмент old_text не найден в файле."
+        )
+        orig_lines = NEWLINE.sub("\n", original).split("\n")
+        old_lines = NEWLINE.sub("\n", old).split("\n")
+        non_empty = [(idx, ln.strip()) for idx, ln in enumerate(old_lines) if ln.strip()]
+        if not non_empty or not orig_lines:
+            return f"{base} (в файле {len(orig_lines)} строк)."
+
+        head_candidates = non_empty[:6]
+        long_candidates = [pair for pair in head_candidates if len(pair[1]) >= 6]
+        anchor_rel_idx, anchor_strip = max(
+            long_candidates or head_candidates,
+            key=lambda pair: len(pair[1]),
+        )
+        anchor_low = anchor_strip.casefold()
+
+        cand_indices = [i for i, ln in enumerate(orig_lines) if ln.strip() == anchor_strip]
+        if not cand_indices and len(anchor_strip) >= 4:
+            cand_indices = [i for i, ln in enumerate(orig_lines) if anchor_low in ln.casefold()]
+        if not cand_indices and len(orig_lines) <= 4000:
+            scored_lines: list[tuple[float, int]] = []
+            for i, ln in enumerate(orig_lines):
+                s = ln.strip()
+                if not s:
+                    continue
+                sm = difflib.SequenceMatcher(None, anchor_low, s.casefold())
+                if sm.quick_ratio() >= 0.55:
+                    ratio = sm.ratio()
+                    if ratio >= 0.55:
+                        scored_lines.append((ratio, i))
+            scored_lines.sort(reverse=True)
+            cand_indices = [i for _, i in scored_lines[:5]]
+
+        old_stripped = [ln.strip() for ln in old_lines]
+        old_joined = "\n".join(old_stripped).casefold()
+        best_score = 0.0
+        best_start = -1
+        ws_mismatch = False
+        for cand_i in cand_indices[:25]:
+            blk_start = max(0, cand_i - anchor_rel_idx)
+            win = orig_lines[blk_start:blk_start + len(old_lines)]
+            win_stripped = [ln.strip() for ln in win]
+            if win_stripped == old_stripped:
+                best_score = 1.0
+                best_start = blk_start
+                ws_mismatch = True
+                break
+            score = difflib.SequenceMatcher(None, old_joined, "\n".join(win_stripped).casefold()).ratio()
+            if score > best_score:
+                best_score = score
+                best_start = blk_start
+
+        if best_start < 0 or best_score < 0.45:
+            return f"{base} (в файле {len(orig_lines)} строк)."
+
+        ctx_start = max(0, best_start - 2)
+        ctx_end = min(len(orig_lines), best_start + max(4, min(len(old_lines) + 2, 8)))
+        if ctx_end - ctx_start > 10:
+            ctx_end = ctx_start + 10
+        snippet = "\n".join(f"  {i + 1}: {orig_lines[i][:140]}" for i in range(ctx_start, ctx_end))
+        ws_note = " (вероятно отличие в отступах/пробелах)" if ws_mismatch else ""
+        return (
+            f"{base}{ws_note} Ближайший фрагмент (строки {ctx_start + 1}–{ctx_end} из {len(orig_lines)}):\n"
+            f"{snippet}"
+        )
 
     def prepare_edit(self, relative, expected_sha, old, new):
         if not isinstance(old, str) or not old or "\x00" in old:
@@ -1726,9 +2202,9 @@ class Workspace:
         pattern = re.compile(EXACT_NEWLINE.join(re.escape(piece) for piece in NEWLINE.split(old)))
         match = pattern.search(original)
         if match is None:
-            raise WorkspaceError("Точный фрагмент old_text не найден в файле.")
+            raise WorkspaceError(self._format_not_found_error(original, old))
         if pattern.search(original, match.start() + 1):
-            raise WorkspaceError("Фрагмент old_text встречается несколько раз. Добавьте контекст.")
+            raise WorkspaceError(self._format_ambiguous_match_error(original, pattern))
         return self._prepare_change(relative, before, original, match.start(), match.end(), new)
 
     def prepare_batch_edit(self, relative, expected_sha, edits):
@@ -1748,10 +2224,10 @@ class Workspace:
             pattern = re.compile(EXACT_NEWLINE.join(re.escape(piece) for piece in NEWLINE.split(old)))
             match = pattern.search(original)
             if match is None:
-                raise WorkspaceError(f"Правка #{idx}: точный фрагмент old_text не найден в файле.")
+                raise WorkspaceError(self._format_not_found_error(original, old, prefix=f"Правка #{idx}: "))
             if pattern.search(original, match.start() + 1):
                 raise WorkspaceError(
-                    f"Правка #{idx}: фрагмент old_text встречается несколько раз. Добавьте контекст."
+                    self._format_ambiguous_match_error(original, pattern, prefix=f"Правка #{idx}: ")
                 )
             spans.append((match.start(), match.end(), new, idx))
 
@@ -1925,6 +2401,7 @@ class Workspace:
 
     def create_directory(self, relative):
         self._new_target(relative).mkdir()
+        self._cache_invalidate(relative)
         return {"path": relative}
 
     def preview_move_file(self, relative, destination):

@@ -23,6 +23,7 @@ from activity_log import (
     read_entries as read_activity_entries,
     summarize_telemetry as summarize_activity_telemetry,
 )
+from code_nav import check_code_syntax
 from diagnostics import compute_project_aliases
 from workspace import SEARCH_MATCH_LIMIT, Workspace, WorkspaceError
 
@@ -135,6 +136,300 @@ def _is_unity_call_readonly(tool_name: str, arguments: Any) -> bool:
     action_val = arguments.get("action") if isinstance(arguments, dict) else None
     action_norm = action_val.strip().casefold() if isinstance(action_val, str) else ""
     return action_norm in ro_actions
+
+
+def _extract_editor_play_state(state: Any) -> tuple[bool, bool, str | None]:
+    """Extract (is_playing, is_changing, active_scene_name) from Unity editor/state JSON."""
+    if not isinstance(state, dict):
+        return False, False, None
+    node = state.get("data") if isinstance(state.get("data"), dict) else state
+    editor = node.get("editor") if isinstance(node.get("editor"), dict) else {}
+    play_mode = editor.get("play_mode") if isinstance(editor.get("play_mode"), dict) else {}
+
+    is_playing = False
+    is_changing = False
+    if "is_playing" in play_mode:
+        is_playing = bool(play_mode.get("is_playing"))
+        is_changing = bool(play_mode.get("is_changing", False))
+    elif "isPlaying" in node:
+        is_playing = bool(node.get("isPlaying"))
+        is_changing = bool(node.get("isChanging", False))
+    elif "is_playing" in node:
+        is_playing = bool(node.get("is_playing"))
+        is_changing = bool(node.get("is_changing", False))
+    elif "isPlaying" in state:
+        is_playing = bool(state.get("isPlaying"))
+
+    scene_name: str | None = None
+    active_scene = editor.get("active_scene")
+    if isinstance(active_scene, dict) and active_scene.get("name"):
+        scene_name = str(active_scene["name"])
+    elif isinstance(node.get("scene"), str) and node["scene"]:
+        scene_name = node["scene"]
+    elif isinstance(state.get("scene"), str) and state["scene"]:
+        scene_name = state["scene"]
+    return is_playing, is_changing, scene_name
+
+
+def _cs_string_literal(value: str) -> str:
+    return _json.dumps(value, ensure_ascii=False)
+
+
+def _cs_string_array_expr(items: list[str]) -> str:
+    if not items:
+        return "new string[0]"
+    return "new string[] { " + ", ".join(_cs_string_literal(item) for item in items) + " }"
+
+
+def _build_inspect_scene_csharp(
+    *,
+    names: list[str],
+    name_prefix: str,
+    component: str,
+    parent_path: str,
+    include_inactive: bool,
+    components: list[str],
+    fields: list[str],
+    max_objects: int,
+) -> str:
+    """Build a C# 6-compatible execute_code body for single-tick scene inspection."""
+    names_arr = _cs_string_array_expr(names)
+    comps_arr = _cs_string_array_expr(components)
+    fields_arr = _cs_string_array_expr(fields)
+    prefix_lit = _cs_string_literal(name_prefix)
+    comp_lit = _cs_string_literal(component)
+    parent_lit = _cs_string_literal(parent_path)
+    inc_inactive_lit = "true" if include_inactive else "false"
+    max_obj_lit = str(max_objects)
+
+    return f"""
+var nameArr = {names_arr};
+var targetNames = new System.Collections.Generic.HashSet<string>(nameArr);
+string namePrefix = {prefix_lit};
+string reqComp = {comp_lit};
+string parentPath = {parent_lit};
+bool includeInactive = {inc_inactive_lit};
+var inspectComps = {comps_arr};
+var fieldFilters = {fields_arr};
+int maxObjects = {max_obj_lit};
+
+var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+var roots = scene.GetRootGameObjects();
+var stack = new System.Collections.Generic.Stack<UnityEngine.Transform>();
+bool parentFound = true;
+
+if (!string.IsNullOrEmpty(parentPath)) {{
+    var segs = parentPath.Trim('/').Split('/');
+    var currentLevel = new System.Collections.Generic.List<UnityEngine.Transform>();
+    for (int i = 0; i < roots.Length; i++) {{
+        if (roots[i] != null && roots[i].name == segs[0]) {{
+            currentLevel.Add(roots[i].transform);
+        }}
+    }}
+    for (int s = 1; s < segs.Length && currentLevel.Count > 0; s++) {{
+        var nextLevel = new System.Collections.Generic.List<UnityEngine.Transform>();
+        for (int c = 0; c < currentLevel.Count; c++) {{
+            var p = currentLevel[c];
+            for (int k = 0; k < p.childCount; k++) {{
+                var ch = p.GetChild(k);
+                if (ch.name == segs[s]) nextLevel.Add(ch);
+            }}
+        }}
+        currentLevel = nextLevel;
+    }}
+    if (currentLevel.Count == 0) {{
+        parentFound = false;
+    }} else {{
+        for (int i = currentLevel.Count - 1; i >= 0; i--) {{
+            stack.Push(currentLevel[i]);
+        }}
+    }}
+}} else {{
+    for (int i = roots.Length - 1; i >= 0; i--) {{
+        if (roots[i] != null) stack.Push(roots[i].transform);
+    }}
+}}
+
+var objects = new System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, object>>();
+int scanned = 0;
+bool truncated = false;
+
+for (int guard = 0; guard < 200000 && stack.Count > 0; guard++) {{
+    var tr = stack.Pop();
+    if (tr == null) continue;
+    var go = tr.gameObject;
+    if (!includeInactive && !go.activeSelf) continue;
+    scanned++;
+
+    bool ok = true;
+    if (targetNames.Count > 0 && !targetNames.Contains(go.name)) ok = false;
+    if (ok && !string.IsNullOrEmpty(namePrefix) && !go.name.StartsWith(namePrefix, System.StringComparison.OrdinalIgnoreCase)) ok = false;
+
+    UnityEngine.Component[] allComps = null;
+    if (ok && !string.IsNullOrEmpty(reqComp)) {{
+        allComps = go.GetComponents<UnityEngine.Component>();
+        bool hasComp = false;
+        for (int c = 0; c < allComps.Length; c++) {{
+            var comp = allComps[c];
+            if (comp == null) continue;
+            var ct = comp.GetType();
+            if (string.Equals(ct.Name, reqComp, System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ct.FullName, reqComp, System.StringComparison.OrdinalIgnoreCase)) {{
+                hasComp = true;
+                break;
+            }}
+        }}
+        if (!hasComp) ok = false;
+    }}
+
+    if (ok) {{
+        if (objects.Count >= maxObjects) {{
+            truncated = true;
+            break;
+        }}
+        if (allComps == null) allComps = go.GetComponents<UnityEngine.Component>();
+        var pathParts = new System.Collections.Generic.List<string>();
+        var cur = tr;
+        for (int d = 0; d < 64 && cur != null; d++) {{
+            pathParts.Add(cur.name);
+            cur = cur.parent;
+        }}
+        pathParts.Reverse();
+
+        var compNames = new System.Collections.Generic.List<string>();
+        for (int c = 0; c < allComps.Length; c++) {{
+            compNames.Add(allComps[c] != null ? allComps[c].GetType().Name : "Missing");
+        }}
+
+        var entry = new System.Collections.Generic.Dictionary<string, object> {{
+            {{ "id", go.GetInstanceID() }},
+            {{ "name", go.name }},
+            {{ "path", string.Join("/", pathParts.ToArray()) }},
+            {{ "active", go.activeSelf }},
+            {{ "activeInHierarchy", go.activeInHierarchy }},
+            {{ "childCount", tr.childCount }},
+            {{ "componentTypes", compNames }}
+        }};
+
+        if (inspectComps.Length > 0) {{
+            var compData = new System.Collections.Generic.Dictionary<string, object>();
+            for (int ic = 0; ic < inspectComps.Length; ic++) {{
+                string want = inspectComps[ic];
+                UnityEngine.Component foundComp = null;
+                for (int c = 0; c < allComps.Length; c++) {{
+                    var comp = allComps[c];
+                    if (comp == null) continue;
+                    var ct = comp.GetType();
+                    if (string.Equals(ct.Name, want, System.StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(ct.FullName, want, System.StringComparison.OrdinalIgnoreCase)) {{
+                        foundComp = comp;
+                        break;
+                    }}
+                }}
+                if (foundComp == null) continue;
+                var rt = foundComp as UnityEngine.RectTransform;
+                if (rt != null && string.Equals(want, "RectTransform", System.StringComparison.OrdinalIgnoreCase)) {{
+                    compData["RectTransform"] = new System.Collections.Generic.Dictionary<string, object> {{
+                        {{ "anchorMin", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.anchorMin.x }}, {{ "y", rt.anchorMin.y }} }} }},
+                        {{ "anchorMax", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.anchorMax.x }}, {{ "y", rt.anchorMax.y }} }} }},
+                        {{ "anchoredPosition", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.anchoredPosition.x }}, {{ "y", rt.anchoredPosition.y }} }} }},
+                        {{ "sizeDelta", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.sizeDelta.x }}, {{ "y", rt.sizeDelta.y }} }} }},
+                        {{ "pivot", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.pivot.x }}, {{ "y", rt.pivot.y }} }} }},
+                        {{ "localEulerAngles", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.localEulerAngles.x }}, {{ "y", rt.localEulerAngles.y }}, {{ "z", rt.localEulerAngles.z }} }} }},
+                        {{ "localScale", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", rt.localScale.x }}, {{ "y", rt.localScale.y }}, {{ "z", rt.localScale.z }} }} }}
+                    }};
+                    continue;
+                }}
+                var tf = foundComp as UnityEngine.Transform;
+                if (tf != null && string.Equals(want, "Transform", System.StringComparison.OrdinalIgnoreCase)) {{
+                    compData["Transform"] = new System.Collections.Generic.Dictionary<string, object> {{
+                        {{ "localPosition", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", tf.localPosition.x }}, {{ "y", tf.localPosition.y }}, {{ "z", tf.localPosition.z }} }} }},
+                        {{ "worldPosition", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", tf.position.x }}, {{ "y", tf.position.y }}, {{ "z", tf.position.z }} }} }},
+                        {{ "localEulerAngles", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", tf.localEulerAngles.x }}, {{ "y", tf.localEulerAngles.y }}, {{ "z", tf.localEulerAngles.z }} }} }},
+                        {{ "localScale", new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", tf.localScale.x }}, {{ "y", tf.localScale.y }}, {{ "z", tf.localScale.z }} }} }}
+                    }};
+                    continue;
+                }}
+                var props = new System.Collections.Generic.Dictionary<string, object>();
+                var so = new UnityEditor.SerializedObject(foundComp);
+                var prop = so.GetIterator();
+                if (prop.NextVisible(true)) {{
+                    int added = 0;
+                    for (int p = 0; p < 500 && added < 40; p++) {{
+                        string pname = prop.name;
+                        bool keep = true;
+                        if (fieldFilters.Length > 0) {{
+                            keep = false;
+                            for (int f = 0; f < fieldFilters.Length; f++) {{
+                                if (pname.IndexOf(fieldFilters[f], System.StringComparison.OrdinalIgnoreCase) >= 0) {{
+                                    keep = true;
+                                    break;
+                                }}
+                            }}
+                        }} else if (pname == "m_Script") {{
+                            keep = false;
+                        }}
+                        if (keep) {{
+                            object val = null;
+                            var pt = prop.propertyType;
+                            if (pt == UnityEditor.SerializedPropertyType.ObjectReference) {{
+                                val = prop.objectReferenceValue != null
+                                    ? prop.objectReferenceValue.name + " (" + prop.objectReferenceValue.GetInstanceID() + ")"
+                                    : null;
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Integer) {{
+                                val = prop.intValue;
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Boolean) {{
+                                val = prop.boolValue;
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Float) {{
+                                val = prop.floatValue;
+                            }} else if (pt == UnityEditor.SerializedPropertyType.String) {{
+                                val = prop.stringValue;
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Enum) {{
+                                int eidx = prop.enumValueIndex;
+                                val = (eidx >= 0 && eidx < prop.enumDisplayNames.Length)
+                                    ? prop.enumDisplayNames[eidx]
+                                    : eidx.ToString();
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Vector2) {{
+                                var v2 = prop.vector2Value;
+                                val = new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", v2.x }}, {{ "y", v2.y }} }};
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Vector3) {{
+                                var v3 = prop.vector3Value;
+                                val = new System.Collections.Generic.Dictionary<string, object> {{ {{ "x", v3.x }}, {{ "y", v3.y }}, {{ "z", v3.z }} }};
+                            }} else if (pt == UnityEditor.SerializedPropertyType.Color) {{
+                                var col = prop.colorValue;
+                                val = new System.Collections.Generic.Dictionary<string, object> {{ {{ "r", col.r }}, {{ "g", col.g }}, {{ "b", col.b }}, {{ "a", col.a }} }};
+                            }} else if (prop.isArray) {{
+                                val = "Array[" + prop.arraySize + "]";
+                            }} else {{
+                                val = pt.ToString();
+                            }}
+                            props[pname] = val;
+                            added++;
+                        }}
+                        if (!prop.NextVisible(false)) break;
+                    }}
+                }}
+                compData[foundComp.GetType().Name] = props;
+            }}
+            entry["components"] = compData;
+        }}
+        objects.Add(entry);
+    }}
+
+    for (int i = tr.childCount - 1; i >= 0; i--) {{
+        stack.Push(tr.GetChild(i));
+    }}
+}}
+
+return new System.Collections.Generic.Dictionary<string, object> {{
+    {{ "scene", scene.name }},
+    {{ "parentFound", parentFound }},
+    {{ "scanned", scanned }},
+    {{ "matched", objects.Count }},
+    {{ "truncated", truncated }},
+    {{ "objects", objects }}
+}};
+"""
 
 _STR_PURE_METHODS = frozenset({
     "find", "rfind", "index", "rindex", "count",
@@ -785,7 +1080,66 @@ class _Sandbox:
         if self.read_bytes > MAX_READ_BYTES:
             raise SandboxError(f"Query exceeded maximum read budget ({MAX_READ_BYTES // (1024 * 1024)} MiB).")
 
-    def _resolve_workspace(self, project: str = "") -> Workspace:
+    def _auto_resolve_workspace_by_path(
+        self,
+        candidates: tuple[Workspace, ...],
+        path: str | None,
+        *,
+        allow_parent_match: bool = False,
+    ) -> Workspace | None:
+        if len(candidates) <= 1 or not isinstance(path, str):
+            return None
+        clean = path.strip().replace("\\", "/").strip("/")
+        while clean.startswith("./"):
+            clean = clean[2:].lstrip("/")
+        if not clean or clean == ".":
+            return None
+
+        exact_hits: list[Workspace] = []
+        for ws in candidates:
+            try:
+                if ws.exists(clean):
+                    exact_hits.append(ws)
+            except (WorkspaceError, OSError):
+                continue
+        if len(exact_hits) == 1:
+            return exact_hits[0]
+        if len(exact_hits) > 1:
+            aliases = compute_project_aliases([item.root for item in exact_hits])
+            conflict = ", ".join(
+                f"{alias} [{item.root}]" if alias else item.root.name
+                for item, alias in zip(exact_hits, aliases)
+            )
+            raise WorkspaceError(
+                f"Path '{clean}' exists in multiple projects ({conflict}). Specify a project from list_projects()."
+            )
+
+        if allow_parent_match and "/" in clean:
+            parent = clean.rsplit("/", 1)[0]
+            while parent and parent != ".":
+                dir_hits: list[Workspace] = []
+                for ws in candidates:
+                    try:
+                        if ws.exists(parent, kind="dir"):
+                            dir_hits.append(ws)
+                    except (WorkspaceError, OSError):
+                        continue
+                if len(dir_hits) == 1:
+                    return dir_hits[0]
+                if len(dir_hits) > 1:
+                    break
+                if "/" not in parent:
+                    break
+                parent = parent.rsplit("/", 1)[0]
+        return None
+
+    def _resolve_workspace(
+        self,
+        project: str = "",
+        *,
+        path: str | None = None,
+        allow_parent_match: bool = False,
+    ) -> Workspace:
         if not isinstance(project, str):
             raise WorkspaceError("project must be a string.")
         key = project.strip()
@@ -793,6 +1147,15 @@ class _Sandbox:
             if not key and self.workspace is not None:
                 self._record_project(self.workspace)
                 return self.workspace
+            if not key:
+                auto_ws = self._auto_resolve_workspace_by_path(
+                    self.registry.workspaces(),
+                    path,
+                    allow_parent_match=allow_parent_match,
+                )
+                if auto_ws is not None:
+                    self._record_project(auto_ws)
+                    return auto_ws
             ws = self.registry.resolve(key).workspace
             self._record_project(ws)
             return ws
@@ -808,6 +1171,14 @@ class _Sandbox:
             if len(self.projects) == 1:
                 self._record_project(self.projects[0])
                 return self.projects[0]
+            auto_ws = self._auto_resolve_workspace_by_path(
+                self.projects,
+                path,
+                allow_parent_match=allow_parent_match,
+            )
+            if auto_ws is not None:
+                self._record_project(auto_ws)
+                return auto_ws
             raise WorkspaceError(f"Specify a project name, alias, or root from list_projects(). Available: {choices}.")
         norm_key = os.path.normcase(os.path.normpath(key))
         key_folded = key.casefold()
@@ -912,20 +1283,57 @@ class _Sandbox:
             text, raw_bytes = ws.read_text_with_bytes(path, max_chars=1_000_000)
             self._consume_io_bytes(raw_bytes)
             self._charge_string(text)
-            line_count = 0 if not text else (text.count("\n") + (0 if text.endswith("\n") else 1))
-            try:
-                ast.parse(text, filename=path)
-            except SyntaxError as exc:
-                return {
-                    "path": path,
-                    "ok": False,
-                    "error": exc.msg,
-                    "line": exc.lineno,
-                    "offset": exc.offset,
-                    "text": (exc.text or "").rstrip("\r\n"),
-                    "lines": line_count,
-                }
-            return {"path": path, "ok": True, "lines": line_count}
+            return check_code_syntax(text, path)
+
+    def _run_file_info(self, ws: Workspace, path: str) -> dict[str, Any]:
+        self._record_project(ws)
+        self._consume_io()
+        self._record_target("read", path)
+        with self._measure("fs", "file_info"):
+            data, raw_bytes = ws.file_info_with_bytes(path)
+        self._consume_io_bytes(raw_bytes)
+        self._charge_slots(8, per_slot=32)
+        return data
+
+    def _run_file_outline(
+        self,
+        ws: Workspace,
+        path: str,
+        include_fields: bool = True,
+        include_nested: bool = False,
+    ) -> dict[str, Any]:
+        self._record_project(ws)
+        self._consume_io()
+        self._record_target("read", path)
+        with self._measure("fs", "file_outline"):
+            data, raw_bytes = ws.file_outline_with_bytes(
+                path, include_fields=include_fields, include_nested=include_nested
+            )
+        self._consume_io_bytes(raw_bytes)
+        self._charge_slots(len(data.get("symbols", ())), per_slot=192)
+        return data
+
+    def _run_read_symbol(
+        self,
+        ws: Workspace,
+        path: str,
+        name: str,
+        include_attributes: bool = True,
+        max_chars: int = 200_000,
+    ) -> dict[str, Any]:
+        self._record_project(ws)
+        self._consume_io()
+        self._record_target("read", path)
+        with self._measure("fs", "read_symbol"):
+            data, raw_bytes = ws.read_symbol_with_bytes(
+                path, name, include_attributes=include_attributes, max_chars=max_chars
+            )
+        if data.get("truncated"):
+            self._record_truncation("read_symbol")
+        self._consume_io_bytes(raw_bytes)
+        self._charge_string(data["text"])
+        self._charge_slots(12, per_slot=32)
+        return data
 
     def _run_activity_stats(
         self,
@@ -1110,8 +1518,28 @@ class _Sandbox:
     def _write_guard(self) -> Any:
         return self.write_lock if self.write_lock is not None else nullcontext()
 
-    def _finish_edit(self, ws: Workspace, edit: Any, sha256: str, dry_run: bool) -> dict[str, Any]:
+    @staticmethod
+    def _count_diff_lines(diff: str) -> tuple[int, int]:
+        added = 0
+        removed = 0
+        for line in diff.splitlines():
+            if line.startswith("+") and not line.startswith("+++ "):
+                added += 1
+            elif line.startswith("-") and not line.startswith("--- "):
+                removed += 1
+        return added, removed
+
+    def _finish_edit(
+        self,
+        ws: Workspace,
+        edit: Any,
+        sha256: str,
+        dry_run: bool,
+        *,
+        include_diff: bool = False,
+    ) -> dict[str, Any]:
         effective_dry_run = self.dry_run or dry_run
+        lines_added, lines_removed = self._count_diff_lines(edit.diff)
         if effective_dry_run:
             reply = {
                 "path": edit.path,
@@ -1119,12 +1547,22 @@ class _Sandbox:
                 "diff": edit.diff,
                 "sha256": sha256,
                 "new_sha256": _hashlib.sha256(edit.after).hexdigest(),
+                "lines_added": lines_added,
+                "lines_removed": lines_removed,
             }
         else:
-            reply = {**ws.apply(edit), "written": True, "diff": edit.diff}
+            reply = {
+                **ws.apply(edit),
+                "written": True,
+                "lines_added": lines_added,
+                "lines_removed": lines_removed,
+            }
+            if include_diff:
+                reply["diff"] = edit.diff
         self._consume_io_bytes(len(edit.before.raw))
-        self._charge_string(reply["diff"])
-        self._charge_slots(8, per_slot=32)
+        if "diff" in reply:
+            self._charge_string(reply["diff"])
+        self._charge_slots(10, per_slot=32)
         return reply
 
     def _run_replace_text(
@@ -1135,6 +1573,7 @@ class _Sandbox:
         old_text: str,
         new_text: str,
         dry_run: bool = False,
+        include_diff: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(path, str) or not path:
             raise WorkspaceError("path must be a non-empty string.")
@@ -1146,13 +1585,15 @@ class _Sandbox:
             raise WorkspaceError(f"new_text must be a string up to {MAX_WRITE_TEXT_LEN} chars.")
         if not isinstance(dry_run, bool):
             raise TypeError("dry_run must be a bool.")
+        if not isinstance(include_diff, bool):
+            raise TypeError("include_diff must be a bool.")
         self._record_project(ws)
         self._consume_write_op(ws)
         self._record_target("edit", path)
         with self._measure("fs", "replace_text"):
             with self._write_guard():
                 edit = ws.prepare_edit(path, sha256, old_text, new_text)
-                return self._finish_edit(ws, edit, sha256, dry_run)
+                return self._finish_edit(ws, edit, sha256, dry_run, include_diff=include_diff)
 
     def _run_batch_replace(
         self,
@@ -1161,6 +1602,7 @@ class _Sandbox:
         sha256: str,
         edits: Any,
         dry_run: bool = False,
+        include_diff: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(path, str) or not path:
             raise WorkspaceError("path must be a non-empty string.")
@@ -1170,6 +1612,8 @@ class _Sandbox:
             raise WorkspaceError(f"edits must be a list of 1 to {MAX_BATCH_EDITS} replacements.")
         if not isinstance(dry_run, bool):
             raise TypeError("dry_run must be a bool.")
+        if not isinstance(include_diff, bool):
+            raise TypeError("include_diff must be a bool.")
         pairs: list[tuple[str, str]] = []
         for idx, item in enumerate(edits, 1):
             if isinstance(item, dict):
@@ -1195,7 +1639,10 @@ class _Sandbox:
         with self._measure("fs", "batch_replace"):
             with self._write_guard():
                 edit = ws.prepare_batch_edit(path, sha256, pairs)
-                return {**self._finish_edit(ws, edit, sha256, dry_run), "edits_applied": len(pairs)}
+                return {
+                    **self._finish_edit(ws, edit, sha256, dry_run, include_diff=include_diff),
+                    "edits_applied": len(pairs),
+                }
 
     def _run_replace_lines(
         self,
@@ -1206,6 +1653,7 @@ class _Sandbox:
         end_line: int,
         new_text: str,
         dry_run: bool = False,
+        include_diff: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(path, str) or not path:
             raise WorkspaceError("path must be a non-empty string.")
@@ -1219,13 +1667,15 @@ class _Sandbox:
             raise WorkspaceError(f"new_text must be a string up to {MAX_WRITE_TEXT_LEN} chars.")
         if not isinstance(dry_run, bool):
             raise TypeError("dry_run must be a bool.")
+        if not isinstance(include_diff, bool):
+            raise TypeError("include_diff must be a bool.")
         self._record_project(ws)
         self._consume_write_op(ws)
         self._record_target("edit", path)
         with self._measure("fs", "replace_lines"):
             with self._write_guard():
                 edit = ws.prepare_line_edit(path, sha256, start_line, end_line, new_text)
-                return self._finish_edit(ws, edit, sha256, dry_run)
+                return self._finish_edit(ws, edit, sha256, dry_run, include_diff=include_diff)
 
     def _run_create_file(self, ws: Workspace, path: str, text: str = "", dry_run: bool = False) -> dict[str, Any]:
         if not isinstance(path, str) or not path:
@@ -1307,6 +1757,28 @@ class _Sandbox:
         def p_read_version(path: str, max_chars: int = 200_000) -> dict[str, Any]:
             return self._run_read_version(ws, path, max_chars)
 
+        def p_file_info(path: str) -> dict[str, Any]:
+            return self._run_file_info(ws, path)
+
+        def p_file_outline(
+            path: str,
+            include_fields: bool = True,
+            include_nested: bool = False,
+        ) -> dict[str, Any]:
+            return self._run_file_outline(
+                ws, path, include_fields=include_fields, include_nested=include_nested
+            )
+
+        def p_read_symbol(
+            path: str,
+            name: str,
+            include_attributes: bool = True,
+            max_chars: int = 200_000,
+        ) -> dict[str, Any]:
+            return self._run_read_symbol(
+                ws, path, name, include_attributes=include_attributes, max_chars=max_chars
+            )
+
         def p_check_syntax(path: str) -> dict[str, Any]:
             return self._run_check_syntax(ws, path)
 
@@ -1322,20 +1794,29 @@ class _Sandbox:
             "read_file": p_read_file,
             "read_text": p_read_text,
             "read_version": p_read_version,
+            "file_info": p_file_info,
+            "file_outline": p_file_outline,
+            "read_symbol": p_read_symbol,
             "check_syntax": p_check_syntax,
         }
         if writable:
             def p_replace_text(path: str, sha256: str, old_text: str, new_text: str,
-                               dry_run: bool = False) -> dict[str, Any]:
-                return self._run_replace_text(ws, path, sha256, old_text, new_text, dry_run)
+                               dry_run: bool = False, include_diff: bool = False) -> dict[str, Any]:
+                return self._run_replace_text(
+                    ws, path, sha256, old_text, new_text, dry_run, include_diff=include_diff
+                )
 
             def p_batch_replace(path: str, sha256: str, edits: Any,
-                                dry_run: bool = False) -> dict[str, Any]:
-                return self._run_batch_replace(ws, path, sha256, edits, dry_run)
+                                dry_run: bool = False, include_diff: bool = False) -> dict[str, Any]:
+                return self._run_batch_replace(
+                    ws, path, sha256, edits, dry_run, include_diff=include_diff
+                )
 
             def p_replace_lines(path: str, sha256: str, start_line: int, end_line: int,
-                                new_text: str, dry_run: bool = False) -> dict[str, Any]:
-                return self._run_replace_lines(ws, path, sha256, start_line, end_line, new_text, dry_run)
+                                new_text: str, dry_run: bool = False, include_diff: bool = False) -> dict[str, Any]:
+                return self._run_replace_lines(
+                    ws, path, sha256, start_line, end_line, new_text, dry_run, include_diff=include_diff
+                )
 
             def p_create_file(path: str, text: str = "", dry_run: bool = False) -> dict[str, Any]:
                 return self._run_create_file(ws, path, text, dry_run)
@@ -1379,35 +1860,74 @@ class _Sandbox:
             return self._build_project_handle(ws)
 
         def exists(path: str, kind: str = "", project: str = "") -> bool:
-            return self._run_exists(self._resolve_workspace(project), path, kind=kind)
+            return self._run_exists(
+                self._resolve_workspace(project, path=path, allow_parent_match=True), path, kind=kind
+            )
 
         def list_files(path: str = ".", depth: int = 2, offset: int = 0, page_size: int = 100,
                        project: str = "") -> dict:
-            return self._run_list_files(self._resolve_workspace(project), path, depth, offset, page_size)
+            return self._run_list_files(
+                self._resolve_workspace(project, path=path), path, depth, offset, page_size
+            )
 
         def walk_files(path: str = ".", glob: Any = "*", max_files: int = 500,
                        project: str = "", exclude: Any = None) -> list[str]:
-            return self._run_walk_files(self._resolve_workspace(project), path, glob, max_files, exclude=exclude)
+            return self._run_walk_files(
+                self._resolve_workspace(project, path=path), path, glob, max_files, exclude=exclude
+            )
 
         def search_text(query: Any, path: str = ".", glob: Any = "*", max_matches: int = 30,
                         project: str = "", regex: bool = False, exclude: Any = None) -> dict:
             return self._run_search_text(
-                self._resolve_workspace(project), query, path, glob, max_matches,
+                self._resolve_workspace(project, path=path), query, path, glob, max_matches,
                 regex=regex, exclude=exclude,
             )
 
         def read_file(path: str, start_line: int = 1, line_count: int = 120, start_column: int = 1,
                       project: str = "") -> dict:
-            return self._run_read_file(self._resolve_workspace(project), path, start_line, line_count, start_column)
+            return self._run_read_file(
+                self._resolve_workspace(project, path=path), path, start_line, line_count, start_column
+            )
 
         def read_text(path: str, max_chars: int = 200_000, project: str = "") -> str:
-            return self._run_read_text(self._resolve_workspace(project), path, max_chars)
+            return self._run_read_text(self._resolve_workspace(project, path=path), path, max_chars)
 
         def read_version(path: str, max_chars: int = 200_000, project: str = "") -> dict[str, Any]:
-            return self._run_read_version(self._resolve_workspace(project), path, max_chars)
+            return self._run_read_version(self._resolve_workspace(project, path=path), path, max_chars)
+
+        def file_info(path: str, project: str = "") -> dict[str, Any]:
+            return self._run_file_info(self._resolve_workspace(project, path=path), path)
+
+        def file_outline(
+            path: str,
+            include_fields: bool = True,
+            include_nested: bool = False,
+            project: str = "",
+        ) -> dict[str, Any]:
+            return self._run_file_outline(
+                self._resolve_workspace(project, path=path),
+                path,
+                include_fields=include_fields,
+                include_nested=include_nested,
+            )
+
+        def read_symbol(
+            path: str,
+            name: str,
+            include_attributes: bool = True,
+            max_chars: int = 200_000,
+            project: str = "",
+        ) -> dict[str, Any]:
+            return self._run_read_symbol(
+                self._resolve_workspace(project, path=path),
+                path,
+                name,
+                include_attributes=include_attributes,
+                max_chars=max_chars,
+            )
 
         def check_syntax(path: str, project: str = "") -> dict[str, Any]:
-            return self._run_check_syntax(self._resolve_workspace(project), path)
+            return self._run_check_syntax(self._resolve_workspace(project, path=path), path)
 
         def available_apis() -> dict[str, Any]:
             return {
@@ -1488,6 +2008,9 @@ class _Sandbox:
             "read_file": read_file,
             "read_text": read_text,
             "read_version": read_version,
+            "file_info": file_info,
+            "file_outline": file_outline,
+            "read_symbol": read_symbol,
             "check_syntax": check_syntax,
             "available_apis": available_apis,
             "activity_logs": activity_logs,
@@ -1496,33 +2019,43 @@ class _Sandbox:
         }
         if self.allow_writes:
             def replace_text(path: str, sha256: str, old_text: str, new_text: str,
-                             dry_run: bool = False, project: str = "") -> dict[str, Any]:
+                             dry_run: bool = False, project: str = "", include_diff: bool = False) -> dict[str, Any]:
                 return self._run_replace_text(
-                    self._resolve_workspace(project), path, sha256, old_text, new_text, dry_run
+                    self._resolve_workspace(project, path=path),
+                    path, sha256, old_text, new_text, dry_run, include_diff=include_diff,
                 )
 
             def batch_replace(path: str, sha256: str, edits: Any,
-                              dry_run: bool = False, project: str = "") -> dict[str, Any]:
+                              dry_run: bool = False, project: str = "", include_diff: bool = False) -> dict[str, Any]:
                 return self._run_batch_replace(
-                    self._resolve_workspace(project), path, sha256, edits, dry_run
+                    self._resolve_workspace(project, path=path),
+                    path, sha256, edits, dry_run, include_diff=include_diff,
                 )
 
             def replace_lines(path: str, sha256: str, start_line: int, end_line: int,
-                              new_text: str, dry_run: bool = False, project: str = "") -> dict[str, Any]:
+                              new_text: str, dry_run: bool = False, project: str = "",
+                              include_diff: bool = False) -> dict[str, Any]:
                 return self._run_replace_lines(
-                    self._resolve_workspace(project), path, sha256, start_line, end_line, new_text, dry_run
+                    self._resolve_workspace(project, path=path),
+                    path, sha256, start_line, end_line, new_text, dry_run, include_diff=include_diff,
                 )
 
             def create_file(path: str, text: str = "", dry_run: bool = False,
                             project: str = "") -> dict[str, Any]:
-                return self._run_create_file(self._resolve_workspace(project), path, text, dry_run)
+                return self._run_create_file(
+                    self._resolve_workspace(project, path=path, allow_parent_match=True), path, text, dry_run
+                )
 
             def create_directory(path: str, dry_run: bool = False, project: str = "") -> dict[str, Any]:
-                return self._run_create_directory(self._resolve_workspace(project), path, dry_run)
+                return self._run_create_directory(
+                    self._resolve_workspace(project, path=path, allow_parent_match=True), path, dry_run
+                )
 
             def move_file(path: str, destination: str, dry_run: bool = False,
                           project: str = "") -> dict[str, Any]:
-                return self._run_move_file(self._resolve_workspace(project), path, destination, dry_run)
+                return self._run_move_file(
+                    self._resolve_workspace(project, path=path), path, destination, dry_run
+                )
 
             api.update({
                 "replace_text": replace_text,
@@ -2088,6 +2621,200 @@ class _Sandbox:
             self._charge_slots(len(results), per_slot=64)
             return results
 
+        def ensure_edit_mode(wait_seconds: float = 5.0) -> dict[str, Any]:
+            if (
+                not isinstance(wait_seconds, (int, float))
+                or isinstance(wait_seconds, bool)
+                or not 0.0 <= float(wait_seconds) <= 30.0
+            ):
+                raise ValueError("wait_seconds must be a number between 0.0 and 30.0.")
+            state = read_json("mcpforunity://editor/state", refresh=True)
+            is_playing, is_changing, scene_name = _extract_editor_play_state(state)
+            if not is_playing and not is_changing:
+                return {
+                    "in_edit_mode": True,
+                    "was_playing": False,
+                    "stopped": False,
+                    "active_scene": scene_name,
+                }
+            if unity.read_only or unity.call_tool is None:
+                raise SandboxError("unity.ensure_edit_mode cannot stop Play Mode in read-only mode.")
+            if self.dry_run:
+                raise SandboxError("unity.ensure_edit_mode cannot stop Play Mode when dry_run=True.")
+            call_json("manage_editor", {"action": "stop"})
+            poll_deadline = min(self.deadline, time.monotonic() + float(wait_seconds))
+            polls = 0
+            while True:
+                self._check_deadline()
+                polls += 1
+                state = read_json("mcpforunity://editor/state", refresh=True)
+                is_playing, is_changing, scene_name = _extract_editor_play_state(state)
+                if not is_playing and not is_changing:
+                    return {
+                        "in_edit_mode": True,
+                        "was_playing": True,
+                        "stopped": True,
+                        "polls": polls,
+                        "active_scene": scene_name,
+                    }
+                if time.monotonic() >= poll_deadline:
+                    return {
+                        "in_edit_mode": False,
+                        "was_playing": True,
+                        "stopped": True,
+                        "polls": polls,
+                        "active_scene": scene_name,
+                    }
+                time.sleep(min(0.15, max(0.01, poll_deadline - time.monotonic())))
+
+        def read_console_unique(
+            types: Any = None,
+            count: int = 50,
+            filter_text: str | None = None,
+            include_stacktrace: bool = False,
+        ) -> dict[str, Any]:
+            if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 200:
+                raise ValueError("count must be an integer between 1 and 200.")
+            if not isinstance(include_stacktrace, bool):
+                raise TypeError("include_stacktrace must be a bool.")
+            args: dict[str, Any] = {"action": "get", "count": str(count)}
+            if types is not None:
+                raw_types = [types] if isinstance(types, str) else list(types) if isinstance(types, (list, tuple)) else None
+                if raw_types is None or not raw_types:
+                    raise TypeError("types must be a string, list of strings, or None.")
+                allowed_types = {"error", "warning", "log", "all"}
+                norm_types: list[str] = []
+                for t in raw_types:
+                    if not isinstance(t, str) or t.strip().casefold() not in allowed_types:
+                        raise ValueError("Each console type must be one of: error, warning, log, all.")
+                    norm_types.append(t.strip().casefold())
+                args["types"] = norm_types
+            if filter_text is not None:
+                if not isinstance(filter_text, str) or len(filter_text) > 200:
+                    raise ValueError("filter_text must be a string up to 200 chars.")
+                if filter_text:
+                    args["filter_text"] = filter_text
+            if include_stacktrace:
+                args["include_stacktrace"] = True
+
+            resp = call_json("read_console", args)
+            if isinstance(resp, list):
+                raw_entries = resp
+                ok_flag = True
+            elif isinstance(resp, dict):
+                ok_flag = bool(resp.get("success", True))
+                cand = resp.get("data")
+                if not isinstance(cand, list):
+                    cand = resp.get("entries")
+                raw_entries = cand if isinstance(cand, list) else []
+            else:
+                raw_entries = []
+                ok_flag = True
+
+            grouped: dict[tuple[str, str], dict[str, Any]] = {}
+            for item in raw_entries:
+                self._tick()
+                if isinstance(item, dict):
+                    msg_raw = str(item.get("message") or item.get("text") or "").strip()
+                    etype = str(item.get("type") or item.get("level") or "").strip()
+                    stack = str(item.get("stackTrace") or item.get("stacktrace") or "").strip()
+                else:
+                    msg_raw = str(item).strip()
+                    etype = ""
+                    stack = ""
+                norm_msg = msg_raw.replace("\r\n", "\n").replace("\r", "\n")
+                key = (etype.casefold(), norm_msg)
+                bucket = grouped.get(key)
+                if bucket is None:
+                    entry: dict[str, Any] = {"message": norm_msg, "count": 1}
+                    if etype:
+                        entry["type"] = etype
+                    if include_stacktrace and stack:
+                        entry["stacktrace"] = stack
+                    grouped[key] = entry
+                else:
+                    bucket["count"] += 1
+
+            entries_list = list(grouped.values())
+            self._charge_slots(len(entries_list), per_slot=64)
+            return {
+                "success": ok_flag,
+                "total_raw": len(raw_entries),
+                "unique_count": len(entries_list),
+                "duplicates_collapsed": max(0, len(raw_entries) - len(entries_list)),
+                "entries": entries_list,
+            }
+
+        def inspect_scene(
+            names: Any = None,
+            name_prefix: str | None = None,
+            component: str | None = None,
+            parent_path: str | None = None,
+            include_inactive: bool = True,
+            components: Any = None,
+            fields: Any = None,
+            max_objects: int = 50,
+        ) -> dict[str, Any]:
+            def _norm_str_list(val: Any, param: str, max_items: int = 100) -> list[str]:
+                if val is None:
+                    return []
+                if isinstance(val, str):
+                    items = [val]
+                elif isinstance(val, (list, tuple)):
+                    items = list(val)
+                else:
+                    raise TypeError(f"{param} must be a string, list of strings, or None.")
+                if len(items) > max_items:
+                    raise ValueError(f"{param} exceeds maximum of {max_items} items.")
+                out: list[str] = []
+                for s in items:
+                    if not isinstance(s, str) or not 1 <= len(s.strip()) <= 200:
+                        raise ValueError(f"Each item in {param} must be a non-empty string up to 200 chars.")
+                    out.append(s.strip())
+                return out
+
+            if not isinstance(include_inactive, bool):
+                raise TypeError("include_inactive must be a bool.")
+            if not isinstance(max_objects, int) or isinstance(max_objects, bool) or not 1 <= max_objects <= 200:
+                raise ValueError("max_objects must be an integer between 1 and 200.")
+            for opt_val, opt_name in ((name_prefix, "name_prefix"), (component, "component"), (parent_path, "parent_path")):
+                if opt_val is not None and (not isinstance(opt_val, str) or len(opt_val.strip()) > 200):
+                    raise ValueError(f"{opt_name} must be a string up to 200 chars or None.")
+
+            clean_names = _norm_str_list(names, "names")
+            clean_comps = _norm_str_list(components, "components", max_items=20)
+            clean_fields = _norm_str_list(fields, "fields", max_items=40)
+            clean_prefix = (name_prefix or "").strip()
+            clean_comp = (component or "").strip()
+            clean_parent = (parent_path or "").strip()
+            if not clean_comps and clean_fields and clean_comp:
+                clean_comps = [clean_comp]
+
+            cs_code = _build_inspect_scene_csharp(
+                names=clean_names,
+                name_prefix=clean_prefix,
+                component=clean_comp,
+                parent_path=clean_parent,
+                include_inactive=include_inactive,
+                components=clean_comps,
+                fields=clean_fields,
+                max_objects=max_objects,
+            )
+            exec_res = call_json("execute_code", {"action": "execute", "code": cs_code})
+            if isinstance(exec_res, dict):
+                if exec_res.get("success") is False:
+                    return {
+                        "success": False,
+                        "error": exec_res.get("error") or exec_res.get("message") or "inspect_scene failed",
+                        "objects": [],
+                    }
+                data_node = exec_res.get("data")
+                if isinstance(data_node, dict) and isinstance(data_node.get("result"), dict):
+                    inner = dict(data_node["result"])
+                    inner["success"] = True
+                    return inner
+            return _to_json_safe(exec_res)
+
         for _fn_name, _fn_obj in (
             ("list_tools", list_tools),
             ("list_resources", list_resources),
@@ -2097,6 +2824,9 @@ class _Sandbox:
             ("call_tool", call_tool),
             ("call_json", call_json),
             ("batch", batch),
+            ("ensure_edit_mode", ensure_edit_mode),
+            ("read_console_unique", read_console_unique),
+            ("inspect_scene", inspect_scene),
         ):
             _fn_obj.__qualname__ = f"unity.{_fn_name}"
 
@@ -2113,6 +2843,9 @@ class _Sandbox:
                 "call_tool": call_tool,
                 "call_json": call_json,
                 "batch": batch,
+                "ensure_edit_mode": ensure_edit_mode,
+                "read_console_unique": read_console_unique,
+                "inspect_scene": inspect_scene,
             },
             kind="unity",
         )
@@ -2125,6 +2858,9 @@ class _Sandbox:
             "unity_call_tool": call_tool,
             "unity_call_json": call_json,
             "unity_batch": batch,
+            "unity_ensure_edit_mode": ensure_edit_mode,
+            "unity_read_console_unique": read_console_unique,
+            "unity_inspect_scene": inspect_scene,
         }
         return unity_ns, aliases
 
@@ -2363,13 +3099,38 @@ class _Sandbox:
             self._charge_memory(max(64, len(text) * 2))
             return parsed
 
-        def json_dumps(obj: Any, *, indent: int | str | None = None, sort_keys: bool = False) -> str:
+        def json_dumps(
+            obj: Any,
+            *,
+            indent: int | str | None = None,
+            sort_keys: bool = False,
+            ensure_ascii: bool = False,
+            separators: Any = None,
+        ) -> str:
             safe_obj = _to_json_safe(obj)
-            if isinstance(indent, int) and not 0 <= indent <= 8:
+            if isinstance(indent, int) and not isinstance(indent, bool) and not 0 <= indent <= 8:
                 raise SandboxError("json.dumps indent must be between 0 and 8.")
             if isinstance(indent, str) and len(indent) > 8:
                 raise SandboxError("json.dumps indent string is too long.")
-            text = _json.dumps(safe_obj, ensure_ascii=False, indent=indent, sort_keys=bool(sort_keys))
+            sep_tuple: tuple[str, str] | None = None
+            if separators is not None:
+                if (
+                    not isinstance(separators, (list, tuple))
+                    or len(separators) != 2
+                    or not isinstance(separators[0], str)
+                    or not isinstance(separators[1], str)
+                ):
+                    raise TypeError("json.dumps separators must be a 2-tuple of strings.")
+                if len(separators[0]) > 8 or len(separators[1]) > 8:
+                    raise SandboxError("json.dumps separator string is too long.")
+                sep_tuple = (separators[0], separators[1])
+            text = _json.dumps(
+                safe_obj,
+                ensure_ascii=bool(ensure_ascii),
+                indent=indent,
+                sort_keys=bool(sort_keys),
+                separators=sep_tuple,
+            )
             return self._charge_string(text)
 
         def fnmatch_filter(names: Any, pat: str) -> list[str]:
@@ -3235,6 +3996,20 @@ class _Sandbox:
     def _get_subscript(self, container: Any, key: Any) -> Any:
         if not isinstance(container, (str, list, tuple, dict, range)):
             raise SandboxError(f"Subscript access is not allowed on '{type(container).__name__}'.")
+        if isinstance(container, dict) and isinstance(key, slice):
+            keys_list = list(container.keys())
+            keys_preview = ", ".join(repr(k) for k in keys_list[:8])
+            if len(keys_list) > 8:
+                keys_preview += f", ... (+{len(keys_list) - 8})"
+            list_key = next((k for k, v in container.items() if isinstance(v, list)), None)
+            if list_key is not None:
+                suggestion = f" Use d[{list_key!r}][...] instead."
+            elif keys_preview:
+                suggestion = " Access a key or convert with list(d.items())[...]."
+            else:
+                suggestion = ""
+            keys_info = f" (keys: {keys_preview})" if keys_preview else " (empty dict)"
+            raise TypeError(f"Cannot slice a dict{keys_info}.{suggestion}")
         return container[key]
 
     def _eval_comp(self, generators: list[ast.comprehension], scopes: tuple[_Frame, ...], emit: Any) -> None:

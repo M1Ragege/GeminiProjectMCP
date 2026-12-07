@@ -184,7 +184,7 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                 "Code Mode (read-only) is active. Use workspace_info to inspect configured folders, "
                 "then use run_code to execute Python scripts against project files (available_apis, "
                 "list_projects, get_project, exists, walk_files, list_files, search_text, read_file, "
-                "read_text, read_version, check_syntax, activity_logs, activity_stats)."
+                "read_text, read_version, file_info, file_outline, read_symbol, check_syntax, activity_logs, activity_stats)."
             )
             if unity_bridge is not None:
                 instructions += (
@@ -413,22 +413,25 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
             "Read API: available_apis(), list_projects(), get_project(project), "
             "exists(path, kind='', project=''), "
             "walk_files(path='.', glob='*', max_files=500, project='', exclude=None) (glob can be str or list[str]), "
-            "list_files(path='.', depth=2, offset=0, page_size=100, project=''), "
-            "search_text(query, path='.', glob='*', max_matches=30, project='', regex=False, exclude=None) (path can be a folder or file; query and glob can be str or list[str]), "
-            "read_file(path, start_line=1, line_count=120, start_column=1, project='') (negative start_line reads from end, e.g. -80), "
+            "list_files(path='.', depth=2, offset=0, page_size=100, project='') -> {path, entries, next_offset}, "
+            "search_text(query, path='.', glob='*', max_matches=30, project='', regex=False, exclude=None) -> {matches, truncated, visited, scanned} (path can be a folder or file; query and glob can be str or list[str]), "
+            "read_file(path, start_line=1, line_count=120, start_column=1, project='') -> {path, sha256, start_line, end_line, total_lines, next_line, text} (negative start_line reads from end, e.g. -80; past-EOF returns eof=True with empty text), "
             "read_text(path, max_chars=200000, project=''), "
             "read_version(path, max_chars=200000, project='') -> {path, sha256, bytes, total_lines, truncated, text}, "
-            "check_syntax(path, project=''), "
+            "file_info(path, project='') -> {path, sha256, bytes, total_lines, language}, "
+            "file_outline(path, include_fields=True, include_nested=False, project='') -> {path, sha256, language, total_lines, symbol_count, symbols} (Python/C#/Lua/JS/TS/JSON, cached), "
+            "read_symbol(path, name, include_attributes=True, max_chars=200000, project='') -> {path, sha256, qualified, kind, start_line, end_line, text} (Python/C#/Lua/JS/TS/JSON), "
+            "check_syntax(path, project='') (Python/C#/Lua/JS/TS/JSON), "
             "activity_logs(limit=100, after_id=0, status='', tool='', category='', include_code=False), "
             "activity_stats(last_n=1000, since_hours=None, session_id='', project=''), "
             "notify_done(kind='ok', message='') (plays immediate completion sound when enabled).",
         ]
         if not read_only:
             run_code_parts.append(
-                "Write API (also on get_project handles; global dry_run=True previews without modifying disk): "
-                "replace_text(path, sha256, old_text, new_text, dry_run=False, project=''), "
-                "batch_replace(path, sha256, edits, dry_run=False, project=''), "
-                "replace_lines(path, sha256, start_line, end_line, new_text, dry_run=False, project=''), "
+                "Write API (also on get_project handles; global dry_run=True previews with diff without modifying disk; pass include_diff=True to include diff on write): "
+                "replace_text(path, sha256, old_text, new_text, dry_run=False, project='', include_diff=False), "
+                "batch_replace(path, sha256, edits, dry_run=False, project='', include_diff=False), "
+                "replace_lines(path, sha256, start_line, end_line, new_text, dry_run=False, project='', include_diff=False), "
                 "create_file(path, text='', dry_run=False, project=''), "
                 "create_directory(path, dry_run=False, project=''), "
                 "move_file(path, destination, dry_run=False, project='')."
@@ -438,16 +441,19 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
         if unity_bridge is not None:
             run_code_parts.append(
                 "Unity API (module `unity` and top-level `unity_*` aliases; catch `UnityBridgeError`): "
-                "unity.list_tools(search='', include_schema=False, refresh=False) (cached per run), "
+                "unity.list_tools(search='', include_schema=False, refresh=False) -> {tools, total, matched} (cached per run), "
                 "unity.list_resources(), unity.read_resource(uri, include_binary=False, refresh=False) (cached per run), "
                 "unity.read_resources(uris, as_json=False, include_binary=False, refresh=False, stop_on_error=True, max_concurrency=8) (concurrent, cached), "
                 "unity.read_json(uri, refresh=False), unity.call_tool(name, arguments=None, timeout=None, include_binary=False), "
                 "unity.call_json(name, arguments=None, timeout=None), "
-                "unity.batch(calls, stop_on_error=True, parallel=None) (auto-forwards to native batch_execute in chunks of 25). "
-                "Unity traversal tip: avoid looping find_gameobjects/read_resource one-by-one — group multiple tool calls via unity.batch(...), "
-                "fetch several URIs via unity.read_resources(...), and for bulk scene inspection (>8-10 objects + components, when not read-only/dry-run) "
-                "use a single execute_code call to avoid per-tick Unity Editor latency. "
-                "In execute_code, use fully qualified C# 6-compatible types without `using` directives."
+                "unity.batch(calls, stop_on_error=True, parallel=None) (auto-forwards to native batch_execute in chunks of 25), "
+                "unity.ensure_edit_mode(wait_seconds=5.0) (exits Play Mode safely if active), "
+                "unity.read_console_unique(types=None, count=50, filter_text=None, include_stacktrace=False) (deduplicated console logs), "
+                "unity.inspect_scene(names=None, name_prefix=None, component=None, parent_path=None, include_inactive=True, components=None, fields=None, max_objects=50) (single-tick C# scene & SerializedObject inspection). "
+                "Unity tips: avoid looping find_gameobjects/read_resource one-by-one — use unity.inspect_scene(...) for scene/component inspection, "
+                "unity.ensure_edit_mode() before editing or saving scenes, unity.read_console_unique(types=['error']) for console checks, "
+                "unity.batch(...) for multiple tool calls, and unity.read_resources(...) for multiple URIs. "
+                "In custom execute_code, use fully qualified C# 6-compatible types without `using` directives."
             )
         if diagnostics is not None:
             run_code_parts.append(
@@ -462,10 +468,10 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
             "Safe modules: re, json, math, fnmatch. Assign output to `result` or end with an expression."
         )
         run_code_parts.append(
-            "Usage tips: combine reads, edits, and check_syntax in one script; filter/aggregate so result stays under 64K chars "
+            "Usage tips: combine reads, edits, and check_syntax in one script; for large .py/.cs files use file_outline + read_symbol (returns sha256) or file_info instead of dumping whole files; filter/aggregate so result stays under 64K chars "
             "(never dump raw activity_logs(include_code=True)); split huge multi-file edits to stay under 48K code chars. "
             "Sandbox: no import or type() (use isinstance()); search inside large files with search_text(query, path='file.cs') "
-            "instead of Python line loops; narrow search_text path/glob/exclude when possible."
+            "instead of Python line loops; narrow search_text path/glob/exclude when possible; omitting project='' auto-resolves when a path uniquely matches one project."
         )
         run_code_desc = "\n".join(run_code_parts)
 
@@ -541,7 +547,10 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
             read_file(path, start_line=1, line_count=120, start_column=1, project="") (negative start_line reads from end),
             read_text(path, max_chars=200000, project=""),
             read_version(path, max_chars=200000, project="") -> {path, sha256, bytes, total_lines, truncated, text},
-            check_syntax(path, project=""),
+            file_info(path, project="") -> {path, sha256, bytes, total_lines, language},
+            file_outline(path, include_fields=True, include_nested=False, project="") -> {path, sha256, language, total_lines, symbol_count, symbols},
+            read_symbol(path, name, include_attributes=True, max_chars=200000, project="") -> {path, sha256, qualified, kind, start_line, end_line, text},
+            check_syntax(path, project="") (Python/C#/Lua/JS/TS/JSON),
             activity_logs(limit=100, after_id=0, status="", tool="", category="", include_code=False),
             activity_stats(last_n=1000, since_hours=None, session_id="", project=""),
             plus safe modules re, json, math, fnmatch. Assign output to `result` or end with an expression.
@@ -671,12 +680,14 @@ def create_server(workspace: Workspace | tuple[Workspace, ...], *, read_only: bo
                 unity.list_resources(), unity.read_resource(uri, include_binary=False, refresh=False),
                 unity.read_resources(uris, as_json=False, include_binary=False, refresh=False, stop_on_error=True, max_concurrency=8),
                 unity.read_json(uri, refresh=False), unity.call_tool(name, arguments=None, timeout=None, include_binary=False),
-                unity.call_json(name, arguments=None, timeout=None), unity.batch(calls, stop_on_error=True, parallel=None)
-                (auto-forwards to native batch_execute; for bulk scene inspection >8-10 objects + components prefer a single execute_code call;
+                unity.call_json(name, arguments=None, timeout=None), unity.batch(calls, stop_on_error=True, parallel=None),
+                unity.ensure_edit_mode(wait_seconds=5.0), unity.read_console_unique(types=None, count=50, filter_text=None, include_stacktrace=False),
+                unity.inspect_scene(names=None, name_prefix=None, component=None, parent_path=None, include_inactive=True, components=None, fields=None, max_objects=50)
+                (auto-forwards batch to batch_execute; prefer unity.inspect_scene for bulk scene/component inspection and unity.ensure_edit_mode before edits;
                 mutating calls disabled in --read-only mode; top-level aliases unity_* and exception
                 UnityBridgeError are also available), plus read-only project API (available_apis, list_projects,
                 get_project, exists, walk_files, list_files, search_text, read_file, read_text, read_version,
-                check_syntax, activity_logs, activity_stats) and safe modules
+                file_info, file_outline, read_symbol, check_syntax, activity_logs, activity_stats) and safe modules
                 re, json, math, fnmatch. Assign output to `result` or end with an expression.
                 """
                 try:

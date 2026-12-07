@@ -1351,16 +1351,16 @@
     .log-meta-badge { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; padding: 1.5px 6px; border-radius: var(--radius-pill); white-space: nowrap; flex-shrink: 0; }
     .log-meta-badge.badge-project { background: var(--bg-chip); color: var(--text-secondary); font-family: var(--font-ui); }
     .log-meta-badge.badge-retry { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
-    .log-meta-badge.badge-errcode { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+    .log-meta-badge.badge-errcode { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); font-family: var(--font-ui); font-size: 11px; padding: 2px 8px; }
     .log-meta-badge.badge-trunc { background: var(--amber-bg); color: var(--amber-text); }
-    .log-tel-card { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 7px; }
+    .log-tel-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 8px; }
     .log-tel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .log-tel-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-family: var(--font-mono); }
+    .log-tel-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 3px 8px; border-radius: 7px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
     .log-tel-chip strong { color: var(--text-primary); font-weight: 600; }
     .log-tel-chip.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
     .log-tel-chip.err { background: var(--red-bg); border-color: var(--red-border); color: var(--red-text); }
-    .log-timing-bar { display: flex; height: 6px; width: 100%; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-chip); }
-    .log-timing-seg { height: 100%; min-width: 2px; }
+    .log-timing-bar { display: flex; height: 7px; width: 100%; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-chip); margin: 2px 0; }
+    .log-timing-seg { height: 100%; min-width: 3px; }
     .log-timing-seg.t-fs { background: var(--accent-bright); }
     .log-timing-seg.t-unity { background: var(--emerald-dot); }
     .log-timing-seg.t-diag { background: var(--amber-dot); }
@@ -1370,33 +1370,36 @@
     .log-timing-dot.t-unity { background: var(--emerald-dot); }
     .log-timing-dot.t-diag { background: var(--amber-dot); }
     .log-timing-dot.t-sandbox { background: #6366f1; }
-    .log-ops-grid { display: flex; flex-wrap: wrap; gap: 5px; }
-    .log-op-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-primary); }
-    .log-op-pill .op-cnt { color: var(--text-muted); }
-    .log-op-pill .op-ms { color: var(--accent-bright); font-weight: 600; }
-    .tel-summary-bar { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
-    .tel-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-    .tel-summary-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
-    .tel-summary-source { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--bg-chip); color: var(--text-secondary); }
+    .log-ops-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .log-op-pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 7px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+    .log-op-pill .op-cnt { color: var(--text-muted); font-size: 11px; }
+    .log-op-pill .op-ms { color: var(--accent-bright); font-weight: 600; font-size: 11.5px; }
+    .tel-summary-bar { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+    .tel-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .tel-summary-title { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); }
+    .tel-summary-source { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-chip); color: var(--text-secondary); }
     .tel-range-chips { display: inline-flex; align-items: center; gap: 4px; }
-    .tel-range-btn { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-pill); cursor: pointer; }
+    .tel-range-btn { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-secondary); font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius-pill); cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
     .tel-range-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
     .tel-range-btn.active { background: var(--bg-chip-active); border-color: var(--bg-chip-active); color: var(--text-on-accent); }
-    .tel-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .tel-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
     @media (max-width: 760px) { .tel-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .tel-kpi-card { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 7px; min-width: 0; }
+    .tel-kpi-card { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 9px; min-width: 0; }
     .tel-kpi-card.is-warn { border-color: var(--amber-border); }
     .tel-kpi-card.is-err { border-color: var(--red-border); }
-    .tel-kpi-label { font-size: 10.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tel-kpi-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-kpi-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-kpi-val { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: 16.5px; font-weight: 700; line-height: 1.25; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-kpi-val .tel-kpi-unit { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 3px; }
     .tel-kpi-val.is-good { color: var(--emerald-text); }
     .tel-kpi-val.is-warn { color: var(--amber-text); }
     .tel-kpi-val.is-err { color: var(--red-text); }
-    .tel-kpi-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tel-summary-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .tel-foot-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-right: 2px; }
-    .tel-click-chip { cursor: pointer; transition: border-color 0.12s ease, transform 0.1s ease; }
+    .tel-kpi-sub { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tel-summary-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .tel-foot-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-right: 2px; white-space: nowrap; }
+    .tel-click-chip { cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease, transform 0.1s ease; }
     .tel-click-chip:hover { border-color: var(--accent-border); transform: translateY(-1px); }
+    .tel-click-chip.is-active { border-color: var(--accent-bright); background: var(--accent-soft); }
+    .badge-errcode.tel-click-chip.is-active { border-color: var(--red-text); box-shadow: 0 0 0 1px var(--red-border); }
     /* Tests View */
     .test-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--radius-control); border: 1px solid var(--border-subtle); background: var(--bg-card-subtle); }
     .test-banner.is-ok { background: var(--emerald-bg); border-color: var(--emerald-border); }
@@ -2604,7 +2607,7 @@
         while ((m = re.exec(code)) !== null) add(bucket, m[1]);
       };
       captureFirstStr(/\b(?:replace_text|batch_replace|replace_lines|create_file|create_directory|move_file)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'edit');
-      captureFirstStr(/\b(?:read_file|read_text|read_version)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'read');
+      captureFirstStr(/\b(?:read_file|read_text|read_version|file_info|file_outline|read_symbol)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'read');
       captureFirstStr(/\bcheck_syntax\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'check');
       captureFirstStr(/\b(?:list_files|walk_files|exists)\s*\(\s*['"]([^'"\n]{1,120})['"]/g, 'browse');
       captureFirstStr(/\bsearch_text\s*\(\s*r?['"]([^'"\n]{1,90})['"]/g, 'search');
@@ -2699,7 +2702,7 @@
 
       const opCount = (names) => names.reduce((acc, k) => acc + (ops[k] && typeof ops[k].n === 'number' ? ops[k].n : 0), 0);
       const editOps = opCount(['replace_text', 'batch_replace', 'replace_lines', 'create_file', 'create_directory', 'move_file']);
-      const readOps = opCount(['read_file', 'read_text', 'read_version']);
+      const readOps = opCount(['read_file', 'read_text', 'read_version', 'file_info', 'file_outline', 'read_symbol']);
       const searchOps = opCount(['search_text']);
       const browseOps = opCount(['list_files', 'walk_files', 'exists']);
       const checkOps = opCount(['check_syntax']);
@@ -3110,10 +3113,151 @@
       }).join('');
     }
 
+    function pluralRu(n, one, few, many) {
+      const abs = Math.abs(Math.trunc(Number(n) || 0));
+      const mod100 = abs % 100;
+      const mod10 = abs % 10;
+      if (mod10 === 1 && mod100 !== 11) return one;
+      if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return few;
+      return many;
+    }
+
     function formatCompactMs(ms) {
       if (typeof ms !== 'number' || !Number.isFinite(ms)) return '—';
-      if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
-      return `${Math.round(ms * 10) / 10} ms`;
+      if (ms < 0) return '0 мс';
+      if (ms < 10) return `${Math.round(ms * 10) / 10} мс`;
+      if (ms < 1000) return `${Math.round(ms)} мс`;
+      const totalSec = ms / 1000;
+      if (totalSec < 10) return `${totalSec.toFixed(1).replace(/\.0$/, '')} с`;
+      if (totalSec < 60) return `${Math.round(totalSec)} с`;
+      const wholeSec = Math.round(totalSec);
+      const hrs = Math.floor(wholeSec / 3600);
+      const mins = Math.floor((wholeSec % 3600) / 60);
+      const secs = wholeSec % 60;
+      if (hrs > 0) return mins > 0 ? `${hrs} ч ${mins} мин` : `${hrs} ч`;
+      return secs > 0 ? `${mins} мин ${secs} с` : `${mins} мин`;
+    }
+
+    const OP_HUMAN_LABELS = {
+      'unity:refresh_unity': 'Пересборка Unity',
+      'unity:manage_scene': 'Работа со сценой',
+      'unity:find_gameobjects': 'Поиск объектов в Unity',
+      'unity:execute_code': 'C#-скрипт в Unity',
+      'unity:read_resource': 'Чтение объекта Unity',
+      'unity:read_resources': 'Чтение объектов Unity',
+      'unity:batch_execute': 'Пакет команд Unity',
+      'unity:manage_components': 'Компоненты Unity',
+      'unity:manage_gameobject': 'Правка объектов Unity',
+      'unity:manage_asset': 'Ассеты Unity',
+      'unity:manage_editor': 'Управление редактором',
+      'unity:read_console': 'Консоль Unity',
+      'unity:execute_menu_item': 'Меню Unity',
+      'unity:list_tools': 'Инструменты Unity',
+      'unity:list_resources': 'Ресурсы Unity',
+      'unity:supports_tool': 'Проверка Unity',
+      'unity:manage_prefabs': 'Префабы Unity',
+      'unity:manage_material': 'Материалы Unity',
+      'unity:manage_packages': 'Пакеты Unity',
+      'unity:manage_ui': 'Интерфейс Unity',
+      'unity:manage_camera': 'Камера Unity',
+      'unity:manage_animation': 'Анимации Unity',
+      'unity:unity_reflect': 'Справка API Unity',
+      'unity:unity_docs': 'Документация Unity',
+      search_text: 'Поиск по коду',
+      read_file: 'Чтение файла',
+      read_text: 'Чтение текста',
+      read_version: 'Чтение целиком',
+      file_info: 'Паспорт файла',
+      file_outline: 'Оглавление файла',
+      read_symbol: 'Чтение функции',
+      walk_files: 'Обход папок',
+      list_files: 'Список файлов',
+      exists: 'Проверка пути',
+      check_syntax: 'Проверка синтаксиса',
+      replace_text: 'Правка текста',
+      batch_replace: 'Пакет правок',
+      replace_lines: 'Правка строк',
+      create_file: 'Создание файла',
+      create_directory: 'Создание папки',
+      move_file: 'Перенос файла',
+      activity_logs: 'Просмотр логов',
+      activity_stats: 'Сводка статистики',
+      notify_done: 'Звуковой сигнал',
+    };
+
+    function humanizeOpName(op) {
+      const raw = String(op || '').trim();
+      if (!raw) return 'Операция';
+      if (OP_HUMAN_LABELS[raw]) return OP_HUMAN_LABELS[raw];
+      if (raw.startsWith('unity:')) {
+        const sub = raw.slice(6);
+        if (UNITY_OP_LABELS[sub]) {
+          const lbl = UNITY_OP_LABELS[sub];
+          return lbl.charAt(0).toUpperCase() + lbl.slice(1);
+        }
+        return `Unity: ${sub.replace(/_/g, ' ')}`;
+      }
+      if (raw.startsWith('diag:')) {
+        const sub = raw.slice(5);
+        if (DIAG_OP_LABELS[sub]) {
+          const lbl = DIAG_OP_LABELS[sub];
+          return lbl.charAt(0).toUpperCase() + lbl.slice(1);
+        }
+        return `ПК: ${sub.replace(/_/g, ' ')}`;
+      }
+      return raw.replace(/_/g, ' ');
+    }
+
+    const ERROR_CODE_LABELS = {
+      'unity_logical:success_false': 'Ошибка внутри Unity',
+      'unity_logical:err_prefix': 'Ошибка C#-скрипта Unity',
+      'unity_logical:is_error': 'Сбой команды Unity',
+      'unity_logical:bridge_error': 'Разрыв связи с Unity',
+      missing_name: 'Неизвестное имя в скрипте',
+      missing_attribute: 'Нет свойства у объекта',
+      missing_key: 'Нет нужного поля в данных',
+      unspecified_project: 'Не указан проект',
+      ambiguous_project: 'Неоднозначный проект',
+      unknown_project: 'Неизвестный проект',
+      ambiguous_match: 'Фрагмент найден несколько раз',
+      match_not_found: 'Фрагмент для правки не найден',
+      sha_mismatch: 'Файл успел измениться',
+      syntax_error: 'Опечатка в коде',
+      output_too_large: 'Слишком большой ответ',
+      code_too_long: 'Слишком длинный скрипт',
+      ast_too_large: 'Слишком сложный скрипт',
+      timeout: 'Превышено время ожидания',
+      step_limit: 'Слишком долгий цикл',
+      memory_limit: 'Не хватило лимита памяти',
+      io_limit: 'Слишком много чтений',
+      read_budget_limit: 'Превышен объём чтения',
+      write_limit: 'Слишком много правок',
+      unity_call_limit: 'Слишком много запросов к Unity',
+      diag_call_limit: 'Лимит проверок ПК',
+      read_only_blocked: 'Запрещено (только чтение)',
+      sandbox_blocked: 'Запрещено песочницей',
+      file_not_found: 'Файл не найден',
+      file_too_large: 'Файл слишком большой',
+      edit_too_large: 'Слишком большая правка',
+      line_out_of_range: 'Строка за концом файла',
+      type_error: 'Неподходящий тип данных',
+      index_error: 'Выход за пределы списка',
+      zero_division: 'Деление на ноль',
+      value_error: 'Некорректное значение',
+      assertion_error: 'Не прошла проверка',
+      invalid_path_type: 'Некорректный путь',
+      validation_error: 'Ошибка параметров',
+      unity_error: 'Ошибка Unity',
+      diag_error: 'Ошибка диагностики ПК',
+      unknown_error: 'Неизвестная ошибка',
+    };
+
+    function humanizeErrorCode(code) {
+      const raw = String(code || '').trim();
+      if (!raw) return 'Ошибка';
+      if (ERROR_CODE_LABELS[raw]) return ERROR_CODE_LABELS[raw];
+      if (raw.startsWith('unity_logical:')) return 'Ошибка внутри Unity';
+      return raw.replace(/_/g, ' ');
     }
 
     async function refreshTelemetryStats(force = false) {
@@ -3145,76 +3289,115 @@
       }
       bar.style.display = '';
       const rangeLabels = [
-        ['all', 'Все'],
-        ['24h', '24ч'],
-        ['1h', '1ч'],
+        ['all', 'Всё время'],
+        ['24h', '24 часа'],
+        ['1h', '1 час'],
       ];
       const rangeHtml = rangeLabels.map(([id, label]) => {
         const active = ui.telemetryRange === id ? ' active' : '';
         return `<button class="tel-range-btn${active}" type="button" data-tel-range="${id}">${label}</button>`;
       }).join('');
-      const srcLabel = s.source === 'telemetry' ? 'архив' : (s.source === 'activity_fallback' ? 'лента' : 'пусто');
-      const headHtml = `<div class="tel-summary-head"><span class="tel-summary-title">Сводка телеметрии <span class="tel-summary-source">${escapeHtml(srcLabel)} · ${s.analyzed || 0} / ${s.total_in_file || 0}</span></span><div class="tel-range-chips" role="group" aria-label="Период статистики">${rangeHtml}</div></div>`;
+      const analyzed = s.analyzed || 0;
+      const totalInFile = s.total_in_file || 0;
+      const srcHint = s.source === 'telemetry' ? 'из архива телеметрии' : (s.source === 'activity_fallback' ? 'из текущей ленты' : 'нет данных');
+      const countLabel = totalInFile > analyzed
+        ? `Последние ${analyzed} из ${totalInFile}`
+        : `${analyzed} ${pluralRu(analyzed, 'запрос', 'запроса', 'запросов')}`;
+      const headHtml = `<div class="tel-summary-head"><span class="tel-summary-title">Статистика работы ИИ <span class="tel-summary-source" title="Источник: ${escapeHtml(srcHint)}">${escapeHtml(countLabel)}</span></span><div class="tel-range-chips" role="group" aria-label="Период статистики">${rangeHtml}</div></div>`;
 
-      if (!s.analyzed) {
-        bar.innerHTML = `${headHtml}<div class="setting-desc" style="font-size:11.5px;">За выбранный период вызовов нет.</div>`;
+      if (!analyzed) {
+        bar.innerHTML = `${headHtml}<div class="setting-desc" style="font-size:12px;">За выбранный период запросов ещё не было.</div>`;
         return;
       }
 
       const uLogErrs = s.unity_logical_errors && typeof s.unity_logical_errors === 'object' ? s.unity_logical_errors : null;
       const uErrCalls = uLogErrs && typeof uLogErrs.calls === 'number' ? uLogErrs.calls : 0;
+      const effErrCount = typeof s.effective_error_count === 'number'
+        ? s.effective_error_count
+        : ((s.error_count || 0) + uErrCalls);
       const errRate = typeof s.effective_error_rate_pct === 'number'
         ? s.effective_error_rate_pct
         : (typeof s.error_rate_pct === 'number' ? s.error_rate_pct : 0);
       const errCls = errRate >= 10 ? 'is-err' : (errRate > 0 ? 'is-warn' : 'is-good');
       const errCardCls = errRate >= 10 ? ' is-err' : (errRate > 0 ? ' is-warn' : '');
-      const errSubTxt = uErrCalls > 0
-        ? `${s.error_count || 0} ош. + ${uErrCalls} Unity из ${s.analyzed}`
-        : `${s.error_count || 0} из ${s.analyzed} вызовов`;
+      const errSubTxt = effErrCount === 0
+        ? `Все ${analyzed} ${pluralRu(analyzed, 'запрос', 'запроса', 'запросов')} успешны`
+        : (uErrCalls > 0
+          ? `${effErrCount} из ${analyzed} (${s.error_count || 0} код · ${uErrCalls} Unity)`
+          : `${s.error_count || 0} из ${analyzed} ${pluralRu(analyzed, 'запроса', 'запросов', 'запросов')}`);
+      const errTitle = uErrCalls > 0
+        ? `Ошибок в скриптах: ${s.error_count || 0}, ошибок внутри Unity: ${uErrCalls}, всего проблемных запросов: ${effErrCount} из ${analyzed}`
+        : `Ошибок: ${s.error_count || 0} из ${analyzed}`;
+
       const rcDur = (s.duration_ms && s.duration_ms.run_code && s.duration_ms.run_code.count > 0)
         ? s.duration_ms.run_code
         : (s.duration_ms ? s.duration_ms.overall : null);
       const p50Txt = rcDur ? formatCompactMs(rcDur.p50) : '—';
       const p90Txt = rcDur ? formatCompactMs(rcDur.p90) : '—';
       const maxTxt = rcDur ? formatCompactMs(rcDur.max) : '—';
+      const speedTitle = rcDur
+        ? `Медиана (p50): ${p50Txt} · 90% запросов быстрее ${p90Txt} (p90) · самый долгий: ${maxTxt}`
+        : 'Нет данных о скорости';
+
       const wasted = s.wasted_turns || {};
       const retryCalls = wasted.retry_calls || 0;
       const retryPct = typeof wasted.retry_pct === 'number' ? wasted.retry_pct : 0;
       const wastedCls = retryPct >= 10 ? 'is-warn' : (retryCalls > 0 ? '' : 'is-good');
       const wastedCardCls = retryPct >= 10 ? ' is-warn' : '';
+      const wastedTotalMs = (wasted.error_ms || 0) + (wasted.retry_ms || 0);
+      const wastedSubTxt = wastedTotalMs > 0
+        ? `Потеряно: ${formatCompactMs(wastedTotalMs)}`
+        : 'Без лишних повторов';
+      const wastedTitle = `На ошибочные запросы: ${formatCompactMs(wasted.error_ms || 0)} · На повторные попытки: ${formatCompactMs(wasted.retry_ms || 0)}`;
 
       const tTotals = s.timings_ms_totals || {};
       const tShare = tTotals.share_pct || {};
       const tKeys = ['fs', 'unity', 'diag', 'sandbox'].filter((k) => typeof tTotals[k] === 'number' && tTotals[k] > 0);
       let timingCardInner = '<span class="tel-kpi-val">—</span><span class="tel-kpi-sub">нет разбивки</span>';
+      let timingTitle = '';
       if (tKeys.length) {
         const totalSum = tKeys.reduce((acc, k) => acc + tTotals[k], 0);
         const segs = tKeys.map((k) => {
           const pct = Math.max(2, (tTotals[k] / totalSum) * 100);
-          return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${formatCompactMs(tTotals[k])} (${tShare[k] || 0}%)"></span>`;
+          return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${formatCompactMs(tTotals[k])} (${Math.round(tShare[k] || 0)}%)"></span>`;
         }).join('');
-        const dominant = [...tKeys].sort((a, b) => tTotals[b] - tTotals[a])[0];
-        const subBits = tKeys.slice(0, 3).map((k) => `${TIMING_LABELS[k]} ${Math.round(tShare[k] || 0)}%`).join(' · ');
-        timingCardInner = `<span class="tel-kpi-val" style="font-size:12.5px;">${TIMING_LABELS[dominant]} ${Math.round(tShare[dominant] || 0)}%</span><div class="log-timing-bar">${segs}</div><span class="tel-kpi-sub" title="${escapeHtml(subBits)}">${escapeHtml(subBits)}</span>`;
+        const sortedKeys = [...tKeys].sort((a, b) => tTotals[b] - tTotals[a]);
+        const dominant = sortedKeys[0];
+        const visibleSub = sortedKeys.filter((k) => Math.round(tShare[k] || 0) >= 1).slice(0, 3);
+        const subKeys = visibleSub.length ? visibleSub : sortedKeys.slice(0, 2);
+        const subBits = subKeys.map((k) => `${TIMING_LABELS[k]} ${Math.round(tShare[k] || 0)}%`).join(' · ');
+        timingTitle = sortedKeys.map((k) => `${TIMING_LABELS[k]}: ${formatCompactMs(tTotals[k])} (${tShare[k] || 0}%)`).join(' · ');
+        timingCardInner = `<span class="tel-kpi-val">${TIMING_LABELS[dominant]}<span class="tel-kpi-unit">${Math.round(tShare[dominant] || 0)}%</span></span><div class="log-timing-bar">${segs}</div><span class="tel-kpi-sub">${escapeHtml(subBits)}</span>`;
       }
 
       const kpiHtml = `<div class="tel-kpi-grid">`
-        + `<div class="tel-kpi-card${errCardCls}"><span class="tel-kpi-label">Ошибки (Error rate)</span><span class="tel-kpi-val ${errCls}">${errRate}%</span><span class="tel-kpi-sub">${errSubTxt}</span></div>`
-        + `<div class="tel-kpi-card"><span class="tel-kpi-label">Скорость p50 / p90</span><span class="tel-kpi-val">${escapeHtml(p50Txt)} / ${escapeHtml(p90Txt)}</span><span class="tel-kpi-sub">max ${escapeHtml(maxTxt)}</span></div>`
-        + `<div class="tel-kpi-card${wastedCardCls}"><span class="tel-kpi-label">Повторы (Wasted)</span><span class="tel-kpi-val ${wastedCls}">${retryCalls} (${retryPct}%)</span><span class="tel-kpi-sub">ош. ${escapeHtml(formatCompactMs(wasted.error_ms || 0))} · повт. ${escapeHtml(formatCompactMs(wasted.retry_ms || 0))}</span></div>`
-        + `<div class="tel-kpi-card"><span class="tel-kpi-label">Подсистемы</span>${timingCardInner}</div>`
+        + `<div class="tel-kpi-card${errCardCls}" title="${escapeHtml(errTitle)}"><span class="tel-kpi-label">Ошибки</span><span class="tel-kpi-val ${errCls}">${errRate}%</span><span class="tel-kpi-sub">${escapeHtml(errSubTxt)}</span></div>`
+        + `<div class="tel-kpi-card" title="${escapeHtml(speedTitle)}"><span class="tel-kpi-label">Скорость ответа</span><span class="tel-kpi-val">${escapeHtml(p50Txt)}<span class="tel-kpi-unit">обычно</span></span><span class="tel-kpi-sub">Долгие: ${escapeHtml(p90Txt)} · пик: ${escapeHtml(maxTxt)}</span></div>`
+        + `<div class="tel-kpi-card${wastedCardCls}" title="${escapeHtml(wastedTitle)}"><span class="tel-kpi-label">Повторные попытки</span><span class="tel-kpi-val ${wastedCls}">${retryCalls}<span class="tel-kpi-unit">(${retryPct}%)</span></span><span class="tel-kpi-sub">${escapeHtml(wastedSubTxt)}</span></div>`
+        + `<div class="tel-kpi-card" title="${escapeHtml(timingTitle)}"><span class="tel-kpi-label">На что уходит время</span>${timingCardInner}</div>`
         + `</div>`;
 
+      const curSearch = ui.logSearch.trim();
       const footRows = [];
       const topOps = Array.isArray(s.top_ops_by_time) ? s.top_ops_by_time.slice(0, 5) : [];
       if (topOps.length) {
-        const opPills = topOps.map((op) => `<button class="log-op-pill tel-click-chip" type="button" data-tel-search="${escapeHtml(op.op)}" title="Нажмите для фильтрации · ${escapeHtml(op.op)}: ${op.n}×, avg ${op.avg_ms} ms, max ${op.max_ms} ms"><span>${escapeHtml(op.op)}</span><span class="op-cnt">×${op.n}</span><span class="op-ms">${escapeHtml(formatCompactMs(op.total_ms))}</span></button>`).join('');
-        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Топ операций:</span>${opPills}</div>`);
+        const opPills = topOps.map((op) => {
+          const humanOp = humanizeOpName(op.op);
+          const activeCls = curSearch === op.op ? ' is-active' : '';
+          const tip = `Нажмите для фильтрации · ${op.op} · ${op.n}×, в среднем ${formatCompactMs(op.avg_ms)}, макс. ${formatCompactMs(op.max_ms)}`;
+          return `<button class="log-op-pill tel-click-chip${activeCls}" type="button" data-tel-search="${escapeHtml(op.op)}" title="${escapeHtml(tip)}"><span>${escapeHtml(humanOp)}</span><span class="op-cnt">${op.n}×</span><span class="op-ms">${escapeHtml(formatCompactMs(op.total_ms))}</span></button>`;
+        }).join('');
+        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Больше всего времени:</span>${opPills}</div>`);
       }
       const topErrs = Array.isArray(s.top_error_codes) ? s.top_error_codes.slice(0, 4) : [];
       if (topErrs.length) {
-        const errPills = topErrs.map((er) => `<button class="log-meta-badge badge-errcode tel-click-chip" type="button" data-tel-search="${escapeHtml(er.code)}" title="${escapeHtml(er.sample_error || er.code)}">${escapeHtml(er.code)} ×${er.count}</button>`).join('');
-        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Топ ошибок:</span>${errPills}</div>`);
+        const errPills = topErrs.map((er) => {
+          const humanErr = humanizeErrorCode(er.code);
+          const activeCls = curSearch === er.code ? ' is-active' : '';
+          const tip = `Нажмите для фильтрации · ${er.code}${er.sample_error ? '\n' + er.sample_error : ''}`;
+          return `<button class="log-meta-badge badge-errcode tel-click-chip${activeCls}" type="button" data-tel-search="${escapeHtml(er.code)}" title="${escapeHtml(tip)}">${escapeHtml(humanErr)} ×${er.count}</button>`;
+        }).join('');
+        footRows.push(`<div class="tel-summary-foot"><span class="tel-foot-label">Частые проблемы:</span>${errPills}</div>`);
       }
       bar.innerHTML = headHtml + kpiHtml + footRows.join('');
     }
@@ -3252,13 +3435,13 @@
       }
     }
 
-    const TIMING_LABELS = { fs: 'FS', unity: 'Unity', diag: 'Diag', sandbox: 'Sandbox' };
+    const TIMING_LABELS = { fs: 'Файлы', unity: 'Unity', diag: 'ПК', sandbox: 'Скрипты' };
 
     function formatCompactBytes(bytes) {
       if (typeof bytes !== 'number' || bytes < 0) return '';
-      if (bytes < 1024) return `${bytes} B`;
-      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      if (bytes < 1024) return `${bytes} Б`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
     }
 
     function renderTelemetryBlock(item) {
@@ -3285,11 +3468,11 @@
         if (totalT > 0) {
           const segs = keys.map((k) => {
             const pct = Math.max(2, (timings[k] / totalT) * 100);
-            return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${timings[k]} ms"></span>`;
+            return `<span class="log-timing-seg t-${k}" style="width:${pct.toFixed(1)}%" title="${TIMING_LABELS[k]}: ${formatCompactMs(timings[k])}"></span>`;
           }).join('');
           const legend = keys.map((k) => {
             const share = Math.round((timings[k] / totalT) * 100);
-            return `<span class="log-tel-chip"><span class="log-timing-dot t-${k}"></span>${TIMING_LABELS[k]} <strong>${timings[k]} ms</strong> (${share}%)</span>`;
+            return `<span class="log-tel-chip"><span class="log-timing-dot t-${k}"></span>${TIMING_LABELS[k]} <strong>${escapeHtml(formatCompactMs(timings[k]))}</strong> (${share}%)</span>`;
           }).join('');
           inner.push(`<div class="log-timing-bar" aria-label="Разбивка времени по подсистемам">${segs}</div><div class="log-tel-row">${legend}</div>`);
         }
@@ -3310,36 +3493,35 @@
         const extra = errDetail && Object.keys(errDetail).length
           ? ' · ' + Object.entries(errDetail).map(([k, v]) => `${k}=${v}`).join(', ')
           : '';
-        const etype = item.error_type ? `${item.error_type} / ` : '';
-        chips.push(`<span class="log-tel-chip err">${escapeHtml(etype)}${escapeHtml(item.error_code)}${escapeHtml(extra)}</span>`);
+        const techTip = `${item.error_type ? item.error_type + ' / ' : ''}${item.error_code}${extra}`;
+        chips.push(`<span class="log-tel-chip err" title="${escapeHtml(techTip)}">${escapeHtml(humanizeErrorCode(item.error_code))}</span>`);
       }
       if (stats) {
         const bits = [];
-        if (typeof stats.io_calls === 'number' && stats.io_calls > 0) bits.push(`io ${stats.io_calls}`);
-        if (typeof stats.write_ops === 'number' && stats.write_ops > 0) bits.push(`запись ${stats.write_ops}`);
-        if (typeof stats.unity_calls === 'number' && stats.unity_calls > 0) bits.push(`unity ${stats.unity_calls}`);
-        if (typeof stats.diag_calls === 'number' && stats.diag_calls > 0) bits.push(`diag ${stats.diag_calls}`);
-        if (typeof stats.read_bytes === 'number' && stats.read_bytes > 0) bits.push(`чтение ${formatCompactBytes(stats.read_bytes)}`);
+        if (typeof stats.io_calls === 'number' && stats.io_calls > 0) bits.push(`файлов: ${stats.io_calls}`);
+        if (typeof stats.write_ops === 'number' && stats.write_ops > 0) bits.push(`правок: ${stats.write_ops}`);
+        if (typeof stats.unity_calls === 'number' && stats.unity_calls > 0) bits.push(`Unity: ${stats.unity_calls}`);
+        if (typeof stats.diag_calls === 'number' && stats.diag_calls > 0) bits.push(`проверок ПК: ${stats.diag_calls}`);
+        if (typeof stats.read_bytes === 'number' && stats.read_bytes > 0) bits.push(`прочитано ${formatCompactBytes(stats.read_bytes)}`);
         if (typeof stats.search_bytes === 'number' && stats.search_bytes > 0) bits.push(`поиск ${formatCompactBytes(stats.search_bytes)}`);
-        if (typeof stats.steps === 'number' && stats.steps > 0) bits.push(`шаги ${stats.steps}`);
         if (bits.length) chips.push(`<span class="log-tel-chip">${escapeHtml(bits.join(' · '))}</span>`);
       }
       if (payload) {
         const pbits = [];
-        if (payload.code_chars > 0) pbits.push(`код ${payload.code_chars}`);
-        if (payload.ast_nodes > 0) pbits.push(`AST ${payload.ast_nodes}`);
-        if (payload.output_chars > 0) pbits.push(`вывод ${payload.output_chars}`);
-        if (payload.stdout_chars > 0) pbits.push(`stdout ${payload.stdout_chars}`);
-        if (pbits.length) chips.push(`<span class="log-tel-chip">${escapeHtml(pbits.join(' · '))}</span>`);
+        if (payload.code_chars > 0) pbits.push(`скрипт ${payload.code_chars} симв.`);
+        if (payload.output_chars > 0) pbits.push(`ответ ${payload.output_chars} симв.`);
+        if (pbits.length) chips.push(`<span class="log-tel-chip" title="AST: ${payload.ast_nodes || 0}, stdout: ${payload.stdout_chars || 0}">${escapeHtml(pbits.join(' · '))}</span>`);
       }
       if (truncs && Object.keys(truncs).length) {
-        const ttxt = Object.entries(truncs).map(([k, v]) => `${k} ×${v}`).join(', ');
-        chips.push(`<span class="log-tel-chip warn">✂ усечено: ${escapeHtml(ttxt)}</span>`);
+        const ttxt = Object.entries(truncs).map(([k, v]) => `${humanizeOpName(k.split(':')[0])} ×${v}`).join(', ');
+        chips.push(`<span class="log-tel-chip warn" title="${escapeHtml(JSON.stringify(truncs))}">✂ ответ обрезан: ${escapeHtml(ttxt)}</span>`);
       }
       if (unityErrors.length) {
         unityErrors.slice(0, 4).forEach((ue) => {
-          const label = `${ue.tool || 'unity'} [${ue.kind || 'err'}]: ${ue.message || ''}`;
-          chips.push(`<span class="log-tel-chip err" title="${escapeHtml(label)}">Unity ERR · ${escapeHtml(label.slice(0, 96))}</span>`);
+          const toolHuman = humanizeOpName(`unity:${ue.tool || ''}`);
+          const msg = ue.message || '';
+          const fullTip = `${ue.tool || 'unity'} [${ue.kind || 'err'}]: ${msg}`;
+          chips.push(`<span class="log-tel-chip err" title="${escapeHtml(fullTip)}">Ошибка Unity (${escapeHtml(toolHuman)}): ${escapeHtml(msg.slice(0, 88))}</span>`);
         });
       }
       if (item.session_id) {
@@ -3357,15 +3539,15 @@
           .slice(0, 12);
         if (sortedOps.length) {
           const opPills = sortedOps.map(([name, info]) => {
-            const maxNote = info.n > 1 && typeof info.max_ms === 'number' ? ` (max ${info.max_ms} ms)` : '';
-            return `<span class="log-op-pill" title="${escapeHtml(name)}: ${info.n}× · ${info.ms} ms${maxNote}"><span>${escapeHtml(name)}</span><span class="op-cnt">×${info.n}</span><span class="op-ms">${info.ms} ms</span></span>`;
+            const maxNote = info.n > 1 && typeof info.max_ms === 'number' ? ` (макс. ${formatCompactMs(info.max_ms)})` : '';
+            return `<span class="log-op-pill" title="${escapeHtml(name)}: ${info.n}× · ${formatCompactMs(info.ms)}${maxNote}"><span>${escapeHtml(humanizeOpName(name))}</span><span class="op-cnt">${info.n}×</span><span class="op-ms">${escapeHtml(formatCompactMs(info.ms))}</span></span>`;
           }).join('');
-          inner.push(`<div><div class="log-block-label" style="margin-bottom:4px;">Операции</div><div class="log-ops-grid">${opPills}</div></div>`);
+          inner.push(`<div><div class="log-block-label" style="margin-bottom:4px;">Что выполнялось</div><div class="log-ops-grid">${opPills}</div></div>`);
         }
       }
 
       if (!inner.length) return '';
-      return `<div><div class="log-block-head"><span class="log-block-label">Телеметрия</span></div><div class="log-tel-card">${inner.join('')}</div></div>`;
+      return `<div><div class="log-block-head"><span class="log-block-label">Подробности выполнения</span></div><div class="log-tel-card">${inner.join('')}</div></div>`;
     }
 
     function renderLogDetails(item) {
@@ -3383,7 +3565,7 @@
         blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Аргументы</span><button class="btn btn-ghost btn-xs copy-log-part" type="button" data-copy-b64="${encodeB64(pretty)}">Копировать</button></div><pre class="log-pre">${escapeHtml(pretty)}</pre></div>`);
       }
       if (item.error) {
-        const errCodePill = item.error_code ? `<span class="log-meta-badge badge-errcode">${escapeHtml(item.error_code)}</span>` : '';
+        const errCodePill = item.error_code ? `<span class="log-meta-badge badge-errcode" title="Код: ${escapeHtml(item.error_code)}">${escapeHtml(humanizeErrorCode(item.error_code))}</span>` : '';
         blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Ошибка</span>${errCodePill}</div><pre class="log-pre err-box">${escapeHtml(item.error)}</pre></div>`);
       } else if (item.result_preview) {
         blocks.push(`<div><div class="log-block-head"><span class="log-block-label">Результат</span><button class="btn btn-ghost btn-xs copy-log-part" type="button" data-copy-b64="${encodeB64(item.result_preview)}">Копировать</button></div><pre class="log-pre">${escapeHtml(item.result_preview)}</pre></div>`);
@@ -3403,9 +3585,10 @@
       if (statsPill) {
         const errCnt = ui.logEntries.filter((x) => x.status === 'error').length;
         const retryCnt = ui.logEntries.filter((x) => Boolean(x.retry_of)).length;
-        const bits = [`${ui.logEntries.length} записей`];
-        if (errCnt > 0) bits.push(`${errCnt} ош.`);
-        if (retryCnt > 0) bits.push(`${retryCnt} повт.`);
+        const n = ui.logEntries.length;
+        const bits = [`${n} ${pluralRu(n, 'запись', 'записи', 'записей')}`];
+        if (errCnt > 0) bits.push(`${errCnt} ${pluralRu(errCnt, 'ошибка', 'ошибки', 'ошибок')}`);
+        if (retryCnt > 0) bits.push(`${retryCnt} ${pluralRu(retryCnt, 'повтор', 'повтора', 'повторов')}`);
         statsPill.textContent = bits.join(' · ');
       }
       if (!feed) return;
@@ -3425,11 +3608,12 @@
           it.summary || '',
           Array.isArray(it.projects) ? it.projects.join(' ') : '',
           it.error_code || '',
+          it.error_code ? humanizeErrorCode(it.error_code) : '',
           it.error_type || '',
-          it.ops && typeof it.ops === 'object' ? Object.keys(it.ops).join(' ') : '',
+          it.ops && typeof it.ops === 'object' ? Object.keys(it.ops).map((k) => `${k} ${humanizeOpName(k)}`).join(' ') : '',
           it.targets && typeof it.targets === 'object' ? JSON.stringify(it.targets) : '',
-          Array.isArray(it.unity_errors) ? it.unity_errors.map((u) => `unity_logical:${u.kind || ''} ${u.tool || ''} ${u.message || ''}`).join(' ') : '',
-          it.retry_of ? `retry #${it.retry_of}` : '',
+          Array.isArray(it.unity_errors) ? it.unity_errors.map((u) => `unity_logical:${u.kind || ''} ${humanizeErrorCode('unity_logical:' + (u.kind || ''))} ${u.tool || ''} ${u.message || ''}`).join(' ') : '',
+          it.retry_of ? `retry повтор #${it.retry_of}` : '',
           JSON.stringify(it.args || {}),
           it.result_preview || '',
           it.error || '',
@@ -3443,7 +3627,7 @@
       feed.innerHTML = [...filtered].reverse().map(({ it, act }) => {
         const exp = ui.expandedLogIds.has(it.id);
         const st = it.status || 'ok';
-        const dur = typeof it.duration_ms === 'number' ? `${it.duration_ms} ms` : '';
+        const dur = typeof it.duration_ms === 'number' ? formatCompactMs(it.duration_ms) : '';
         const inlineBadges = [];
         if (Array.isArray(it.projects) && it.projects.length) {
           it.projects.slice(0, 2).forEach((p) => {
@@ -3464,10 +3648,10 @@
           inlineBadges.push(`<span class="log-meta-badge badge-retry" title="Повтор после ошибки #${escapeHtml(String(it.retry_of))}">↻ #${escapeHtml(String(it.retry_of))}</span>`);
         }
         if (it.error_code) {
-          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="Код ошибки: ${escapeHtml(it.error_code)}">${escapeHtml(it.error_code)}</span>`);
+          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="Технический код: ${escapeHtml(it.error_code)}">${escapeHtml(humanizeErrorCode(it.error_code))}</span>`);
         } else if (Array.isArray(it.unity_errors) && it.unity_errors.length) {
           const uTitle = it.unity_errors.map((u) => `${u.tool || 'unity'} [${u.kind || 'err'}]: ${u.message || ''}`).join('\n');
-          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="${escapeHtml(uTitle)}">Unity ERR${it.unity_errors.length > 1 ? ` ×${it.unity_errors.length}` : ''}</span>`);
+          inlineBadges.push(`<span class="log-meta-badge badge-errcode" title="${escapeHtml(uTitle)}">Ошибка Unity${it.unity_errors.length > 1 ? ` ×${it.unity_errors.length}` : ''}</span>`);
         }
         if (it.truncations && typeof it.truncations === 'object' && Object.keys(it.truncations).length) {
           const tTitle = Object.entries(it.truncations).map(([k, v]) => `${k} ×${v}`).join(', ');
@@ -3825,7 +4009,7 @@
         renderLogs();
       });
     });
-    document.getElementById('logSearchInput').addEventListener('input', (e) => { ui.logSearch = e.target.value || ''; renderLogs(); });
+    document.getElementById('logSearchInput').addEventListener('input', (e) => { ui.logSearch = e.target.value || ''; renderLogs(); renderTelemetrySummary(); });
     document.getElementById('toggleLogPauseBtn').addEventListener('click', (e) => {
       ui.logPaused = !ui.logPaused;
       e.currentTarget.textContent = ui.logPaused ? 'Продолжить' : 'Пауза';
@@ -3856,6 +4040,7 @@
         ui.logSearch = ui.logSearch === term ? '' : term;
         if (input) input.value = ui.logSearch;
         renderLogs();
+        renderTelemetrySummary();
       }
     });
     document.getElementById('logFeed').addEventListener('click', (e) => {

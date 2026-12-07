@@ -10,7 +10,8 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from activity_log import ActivityLogger
+from activity_log import ActivityLogger, classify_error
+from diagnostics import ProjectRegistry
 import code_mode
 from code_mode import SandboxError, run_code, run_query
 import workspace
@@ -851,9 +852,13 @@ result = {"caught_msg": caught_msg, "caught_bare": caught_bare}
             self.assertEqual(u16_mid["total_lines"], 200)
             self.assertEqual(u16_mid["text"].splitlines(), ["u16 0150 yyyyyyyyyy", "u16 0151 yyyyyyyyyy"])
 
-            with self.assertRaises(WorkspaceError) as oob:
-                self.workspace.read("LargeScene.unity", 501, 5)
-            self.assertIn("500", str(oob.exception))
+            oob = self.workspace.read("LargeScene.unity", 501, 5)
+            self.assertTrue(oob["eof"])
+            self.assertTrue(oob["read_only_large"])
+            self.assertEqual(oob["total_lines"], 500)
+            self.assertEqual(oob["end_line"], 500)
+            self.assertEqual(oob["text"], "")
+            self.assertIsNone(oob["next_line"])
 
             with patch.object(workspace, "SEARCH_STREAM_FILE_LIMIT", 8 * 1024):
                 with self.assertRaises(WorkspaceError) as huge:
@@ -1312,6 +1317,758 @@ result = next(g)
         with self.assertRaises(SandboxError):
             run_query(self.workspace, chain_script)
 
+    def test_edit_errors_include_line_numbers_and_context(self):
+        sample = self.root / "src" / "Sample.cs"
+        sample.write_text(
+            "public class Sample\n"
+            "{\n"
+            "    void First()\n"
+            "    {\n"
+            "        return;\n"
+            "    }\n"
+            "\n"
+            "    void Second()\n"
+            "    {\n"
+            "        return;\n"
+            "    }\n"
+            "\n"
+            "    void TargetMethod()\n"
+            "    {\n"
+            "        float neutralZone = 0.12f;\n"
+            "        bool enabled = true;\n"
+            "    }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        ver = self.workspace._read("src/Sample.cs")
+
+        # 1. ambiguous_match includes count, line numbers, preceding context, and classifies cleanly
+        with self.assertRaises(WorkspaceError) as amb_ctx:
+            self.workspace.prepare_edit("src/Sample.cs", ver.sha256, "        return;", "        return; // ok")
+        amb_msg = str(amb_ctx.exception)
+        self.assertIn("2 совпадений", amb_msg)
+        self.assertIn("L5", amb_msg)
+        self.assertIn("L10", amb_msg)
+        self.assertIn("void First()", amb_msg)
+        self.assertIn("void Second()", amb_msg)
+        self.assertEqual(classify_error("WorkspaceError", amb_msg)[0], "ambiguous_match")
+
+        # 2. batch ambiguous_match preserves edit_index classification
+        with self.assertRaises(WorkspaceError) as bamb_ctx:
+            self.workspace.prepare_batch_edit(
+                "src/Sample.cs",
+                ver.sha256,
+                [
+                    ("bool enabled = true;", "bool enabled = false;"),
+                    ("        return;", "        return; // x"),
+                ],
+            )
+        bamb_msg = str(bamb_ctx.exception)
+        bcode, bdetail = classify_error("WorkspaceError", bamb_msg)
+        self.assertEqual(bcode, "ambiguous_match")
+        self.assertEqual(bdetail.get("edit_index"), 2)
+        self.assertIn("L5", bamb_msg)
+
+        # 3. match_not_found with indentation mismatch shows closest lines + whitespace note
+        with self.assertRaises(WorkspaceError) as ws_ctx:
+            self.workspace.prepare_edit(
+                "src/Sample.cs",
+                ver.sha256,
+                "    float neutralZone = 0.12f;\n    bool enabled = true;",
+                "    float neutralZone = 0.2f;",
+            )
+        ws_msg = str(ws_ctx.exception)
+        self.assertIn("отступах/пробелах", ws_msg)
+        self.assertIn("15:", ws_msg)
+        self.assertIn("neutralZone = 0.12f;", ws_msg)
+        self.assertEqual(classify_error("WorkspaceError", ws_msg)[0], "match_not_found")
+
+        # 4. batch match_not_found with typo shows nearby snippet and preserves edit_index
+        with self.assertRaises(WorkspaceError) as nf_ctx:
+            self.workspace.prepare_batch_edit(
+                "src/Sample.cs",
+                ver.sha256,
+                [
+                    ("void First()", "void FirstOne()"),
+                    ("        float neutralZone = 0.99f;\n        bool enabled = true;", "x"),
+                ],
+            )
+        nf_msg = str(nf_ctx.exception)
+        nf_code, nf_detail = classify_error("WorkspaceError", nf_msg)
+        self.assertEqual(nf_code, "match_not_found")
+        self.assertEqual(nf_detail.get("edit_index"), 2)
+        self.assertIn("15:", nf_msg)
+        self.assertIn("neutralZone = 0.12f;", nf_msg)
+
+    def test_read_file_soft_eof_and_dict_slice_error(self):
+        (self.root / "src" / "short.txt").write_text("a\nb\nc\n", encoding="utf-8")
+        (self.root / "src" / "empty2.txt").write_text("", encoding="utf-8")
+        script = """
+eof_short = read_file("src/short.txt", start_line=100, line_count=50)
+eof_empty = read_file("src/empty2.txt", start_line=5, line_count=10)
+
+slice_err = None
+try:
+    hits = search_text("def", path="src", glob="*.py")
+    _ = hits[:10]
+except TypeError as exc:
+    slice_err = str(exc)
+
+empty_dict_err = None
+try:
+    d = {}
+    _ = d[:2]
+except TypeError as exc:
+    empty_dict_err = str(exc)
+
+result = {
+    "eof_short": eof_short,
+    "eof_empty": eof_empty,
+    "slice_err": slice_err,
+    "empty_dict_err": empty_dict_err,
+}
+"""
+        res = run_query(self.workspace, script)["result"]
+        self.assertTrue(res["eof_short"]["eof"])
+        self.assertEqual(res["eof_short"]["text"], "")
+        self.assertEqual(res["eof_short"]["total_lines"], 3)
+        self.assertEqual(res["eof_short"]["end_line"], 3)
+        self.assertIsNone(res["eof_short"]["next_line"])
+        self.assertTrue(res["eof_short"]["sha256"])
+
+        self.assertTrue(res["eof_empty"]["eof"])
+        self.assertEqual(res["eof_empty"]["total_lines"], 0)
+        self.assertEqual(res["eof_empty"]["text"], "")
+
+        self.assertIn("Cannot slice a dict", res["slice_err"])
+        self.assertIn("'matches'", res["slice_err"])
+        self.assertIn("d['matches'][...]", res["slice_err"])
+        self.assertIn("empty dict", res["empty_dict_err"])
+
+    def test_multi_project_auto_resolves_unique_path_and_rejects_ambiguous(self):
+        game_root = self.root.parent / "LesorubSim"
+        mcp_root = self.root.parent / "McpSim"
+        (game_root / "Assets" / "Scripts").mkdir(parents=True)
+        mcp_root.mkdir(parents=True)
+        (game_root / "Assets" / "Scripts" / "Hero.cs").write_text("public class Hero {}\n", encoding="utf-8")
+        (game_root / "README.md").write_text("game readme\n", encoding="utf-8")
+        (mcp_root / "server.py").write_text("VERSION = 1\n", encoding="utf-8")
+        (mcp_root / "README.md").write_text("mcp readme\n", encoding="utf-8")
+
+        ws_game = Workspace(game_root)
+        ws_mcp = Workspace(mcp_root)
+        registry = ProjectRegistry((ws_game, ws_mcp))
+
+        script = """
+has_assets = exists("Assets")
+has_missing_in_assets = exists("Assets/Scripts/Missing.cs")
+cs_files = walk_files("Assets", "*.cs")
+hits = search_text("Hero", path="Assets", glob="*.cs")["matches"]
+hero_txt = read_text("Assets/Scripts/Hero.cs").strip()
+srv_txt = read_text("server.py").strip()
+
+ambig_readme = None
+try:
+    read_text("README.md")
+except WorkspaceError as exc:
+    ambig_readme = str(exc)
+
+ambig_root = None
+try:
+    walk_files(".", "*.py")
+except WorkspaceError as exc:
+    ambig_root = str(exc)
+
+result = {
+    "has_assets": has_assets,
+    "has_missing_in_assets": has_missing_in_assets,
+    "cs_files": cs_files,
+    "hits": [m["path"] for m in hits],
+    "hero_txt": hero_txt,
+    "srv_txt": srv_txt,
+    "ambig_readme": ambig_readme,
+    "ambig_root": ambig_root,
+}
+"""
+        for kwargs in ({"projects": (ws_game, ws_mcp)}, {"registry": registry}):
+            with self.subTest(mode=list(kwargs.keys())[0]):
+                res = run_query(None, script, **kwargs)["result"]
+                self.assertTrue(res["has_assets"])
+                self.assertFalse(res["has_missing_in_assets"])
+                self.assertEqual(res["cs_files"], ["Assets/Scripts/Hero.cs"])
+                self.assertEqual(res["hits"], ["Assets/Scripts/Hero.cs"])
+                self.assertEqual(res["hero_txt"], "public class Hero {}")
+                self.assertEqual(res["srv_txt"], "VERSION = 1")
+                self.assertIn("multiple projects", res["ambig_readme"])
+                self.assertEqual(classify_error("WorkspaceError", res["ambig_readme"])[0], "unspecified_project")
+                self.assertEqual(classify_error("WorkspaceError", res["ambig_root"])[0], "unspecified_project")
+
+    def test_file_info_returns_metadata_for_normal_binary_and_large_files(self):
+        (self.root / "src" / "bin.dat").write_bytes(b"\x89PNG\x00\x01\x02\x03")
+        big_file = self.root / "src" / "huge.cs"
+        big_file.write_text("public class Huge {}\n" * 400, encoding="utf-8")
+
+        script = """
+py_info = file_info("src/alpha.py")
+bin_info = file_info("src/bin.dat")
+via_handle = get_project("workspace").file_info("src/alpha.py")
+result = {
+    "py_info": py_info,
+    "bin_info": bin_info,
+    "same_sha": py_info["sha256"] == via_handle["sha256"],
+}
+"""
+        res = run_query(self.workspace, script)["result"]
+        self.assertEqual(res["py_info"]["language"], "python")
+        self.assertEqual(len(res["py_info"]["sha256"]), 64)
+        self.assertEqual(res["py_info"]["total_lines"], 5)
+        self.assertGreater(res["py_info"]["bytes"], 0)
+        self.assertTrue(res["same_sha"])
+
+        self.assertTrue(res["bin_info"]["binary"])
+        self.assertIsNone(res["bin_info"]["total_lines"])
+        self.assertEqual(len(res["bin_info"]["sha256"]), 64)
+
+        with patch.object(workspace, "FILE_LIMIT", 1024):
+            large_info = run_query(self.workspace, 'file_info("src/huge.cs")')["result"]
+        self.assertTrue(large_info["read_only_large"])
+        self.assertIsNone(large_info["sha256"])
+        self.assertIsNone(large_info["total_lines"])
+        self.assertEqual(large_info["language"], "csharp")
+        self.assertGreater(large_info["bytes"], 1024)
+
+    def test_file_outline_and_read_symbol_for_python_with_caching(self):
+        mod = self.root / "src" / "service.py"
+        mod.write_text(
+            "MAX_RETRIES = 3\n"
+            "\n"
+            "def decorate(fn):\n"
+            "    return fn\n"
+            "\n"
+            "class Worker:\n"
+            "    default_timeout = 10\n"
+            "\n"
+            "    @decorate\n"
+            "    async def run(self, item: str) -> bool:\n"
+            "        def inner():\n"
+            "            return True\n"
+            "        return inner()\n"
+            "\n"
+            "    def stop(self):\n"
+            "        pass\n",
+            encoding="utf-8",
+        )
+        old_ts = time.time() - 10.0
+        os.utime(mod, (old_ts, old_ts))
+
+        with patch.object(
+            workspace,
+            "extract_outline",
+            wraps=workspace.extract_outline,
+        ) as spy_outline:
+            script = """
+out_all = file_outline("src/service.py")
+out_cached = file_outline("src/service.py")
+out_no_fields = file_outline("src/service.py", include_fields=False)
+sym_with_attr = read_symbol("src/service.py", "Worker.run")
+sym_no_attr = read_symbol("src/service.py", "run", include_attributes=False)
+via_handle = get_project("workspace").read_symbol("src/service.py", "Worker.stop")
+result = {
+    "out_all": out_all,
+    "out_cached": out_cached,
+    "out_no_fields": out_no_fields,
+    "sym_with_attr": sym_with_attr,
+    "sym_no_attr": sym_no_attr,
+    "via_handle": via_handle,
+}
+"""
+            res = run_query(self.workspace, script)["result"]
+            # 1 for include_fields=True (second call & read_symbol hit cache!) + 1 for include_fields=False = 2
+            self.assertEqual(spy_outline.call_count, 2)
+
+        quals = [s["qualified"] for s in res["out_all"]["symbols"]]
+        self.assertIn("MAX_RETRIES", quals)
+        self.assertIn("Worker", quals)
+        self.assertIn("Worker.default_timeout", quals)
+        self.assertIn("Worker.run", quals)
+        # Default include_nested=False omits inner helper functions for compact outlines
+        self.assertNotIn("Worker.run.inner", quals)
+        self.assertEqual(res["out_all"]["language"], "python")
+
+        # Opting into include_nested=True exposes nested functions, and read_symbol finds them automatically
+        nested_out = run_query(self.workspace, 'file_outline("src/service.py", include_nested=True)')["result"]
+        self.assertIn("Worker.run.inner", [s["qualified"] for s in nested_out["symbols"]])
+        inner_sym = run_query(self.workspace, 'read_symbol("src/service.py", "Worker.run.inner")')["result"]
+        self.assertEqual(inner_sym["qualified"], "Worker.run.inner")
+        self.assertIn("return True", inner_sym["text"])
+        self.assertEqual(res["out_all"]["sha256"], res["out_cached"]["sha256"])
+
+        nf_kinds = {s["kind"] for s in res["out_no_fields"]["symbols"]}
+        self.assertNotIn("constant", nf_kinds)
+        self.assertNotIn("field", nf_kinds)
+
+        self.assertEqual(res["sym_with_attr"]["start_line"], 9)
+        self.assertEqual(res["sym_with_attr"]["end_line"], 13)
+        self.assertIn("@decorate", res["sym_with_attr"]["text"])
+        self.assertEqual(res["sym_with_attr"]["sha256"], res["out_all"]["sha256"])
+
+        self.assertEqual(res["sym_no_attr"]["start_line"], 10)
+        self.assertNotIn("@decorate", res["sym_no_attr"]["text"])
+        self.assertEqual(res["via_handle"]["qualified"], "Worker.stop")
+
+        # Workspace.apply invalidates outline cache immediately
+        ver = self.workspace._read("src/service.py")
+        edit = self.workspace.prepare_edit("src/service.py", ver.sha256, "def stop(self):", "def halt(self):")
+        self.workspace.apply(edit)
+        after_out = run_query(self.workspace, 'file_outline("src/service.py")')["result"]
+        after_quals = [s["qualified"] for s in after_out["symbols"]]
+        self.assertIn("Worker.halt", after_quals)
+        self.assertNotIn("Worker.stop", after_quals)
+
+        # Regex fallback still outlines Python files with syntax errors
+        (self.root / "src" / "broken_nav.py").write_text(
+            "class Broken:\n    def ok_method(self):\n        return (\n",
+            encoding="utf-8",
+        )
+        fb = run_query(self.workspace, 'file_outline("src/broken_nav.py")')["result"]
+        self.assertTrue(fb["parse_fallback"])
+        self.assertIn("syntax_error", fb)
+        self.assertEqual([s["qualified"] for s in fb["symbols"]], ["Broken", "Broken.ok_method"])
+
+    def test_file_outline_and_read_symbol_for_csharp(self):
+        cs_file = self.root / "src" / "DrivingHud.cs"
+        cs_file.write_text(
+            "using UnityEngine;\n"
+            "#if UNITY_EDITOR\n"
+            "using UnityEditor;\n"
+            "#endif\n"
+            "\n"
+            "namespace Game.UI\n"
+            "{\n"
+            "    [DisallowMultipleComponent]\n"
+            "    public sealed class DrivingHud : MonoBehaviour\n"
+            "    {\n"
+            "        private const float MaxSpeed = 240f;\n"
+            "        private static readonly string[] Panels =\n"
+            "        {\n"
+            "            \"Vip\",\n"
+            "            \"Shop\"\n"
+            "        };\n"
+            "\n"
+            "        [Header(\"Controls\")]\n"
+            "        [SerializeField] private float steerGap = 0.30f;\n"
+            "\n"
+            "        public static DrivingHud Instance { get; private set; }\n"
+            "        public float EffectiveGap => steerGap * 1.1f;\n"
+            "        public event System.Action OnUpdated;\n"
+            "\n"
+            "        private struct ItemSlot\n"
+            "        {\n"
+            "            public int id;\n"
+            "            public void Reset() => id = 0;\n"
+            "        }\n"
+            "\n"
+            "        private void Awake()\n"
+            "        {\n"
+            "            Instance = this;\n"
+            "        }\n"
+            "\n"
+            "        public void SetGap(float gap)\n"
+            "        {\n"
+            "            steerGap = gap;\n"
+            "        }\n"
+            "\n"
+            "        public void SetGap(float gap, bool clamp)\n"
+            "        {\n"
+            "            steerGap = clamp ? Mathf.Clamp01(gap) : gap;\n"
+            "        }\n"
+            "\n"
+            "        public void Reset()\n"
+            "        {\n"
+            "            steerGap = 0.30f;\n"
+            "        }\n"
+            "    }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        script = """
+out = file_outline("src/DrivingHud.cs")
+out_no_fields = file_outline("src/DrivingHud.cs", include_fields=False)
+awake = read_symbol("src/DrivingHud.cs", "Awake")
+overloaded = read_symbol("src/DrivingHud.cs", "SetGap")
+expr_prop = read_symbol("src/DrivingHud.cs", "EffectiveGap")
+field_sym = read_symbol("src/DrivingHud.cs", "steerGap")
+
+ambig_err = None
+try:
+    read_symbol("src/DrivingHud.cs", "Reset")
+except WorkspaceError as exc:
+    ambig_err = str(exc)
+
+qualified_reset = read_symbol("src/DrivingHud.cs", "DrivingHud.Reset")
+
+missing_err = None
+try:
+    read_symbol("src/DrivingHud.cs", "SetGapp")
+except WorkspaceError as exc:
+    missing_err = str(exc)
+
+result = {
+    "out": out,
+    "out_no_fields": out_no_fields,
+    "awake": awake,
+    "overloaded": overloaded,
+    "expr_prop": expr_prop,
+    "field_sym": field_sym,
+    "ambig_err": ambig_err,
+    "qualified_reset": qualified_reset,
+    "missing_err": missing_err,
+}
+"""
+        res = run_query(self.workspace, script)["result"]
+        by_qual = {s["qualified"]: s for s in res["out"]["symbols"]}
+        self.assertEqual(res["out"]["language"], "csharp")
+        self.assertIn("Game.UI", by_qual)
+        self.assertIn("Game.UI.DrivingHud", by_qual)
+        self.assertIn("Game.UI.DrivingHud.MaxSpeed", by_qual)
+        self.assertIn("Game.UI.DrivingHud.Panels", by_qual)
+        self.assertIn("Game.UI.DrivingHud.steerGap", by_qual)
+        self.assertIn("[SerializeField]", by_qual["Game.UI.DrivingHud.steerGap"]["signature"])
+        self.assertIn("Game.UI.DrivingHud.Instance", by_qual)
+        self.assertIn("Game.UI.DrivingHud.EffectiveGap", by_qual)
+        self.assertIn("Game.UI.DrivingHud.OnUpdated", by_qual)
+        self.assertIn("Game.UI.DrivingHud.ItemSlot", by_qual)
+        self.assertIn("Game.UI.DrivingHud.ItemSlot.Reset", by_qual)
+        self.assertIn("Game.UI.DrivingHud.Awake", by_qual)
+
+        nf_kinds = {s["kind"] for s in res["out_no_fields"]["symbols"]}
+        self.assertNotIn("field", nf_kinds)
+        self.assertNotIn("constant", nf_kinds)
+
+        self.assertEqual(res["awake"]["qualified"], "Game.UI.DrivingHud.Awake")
+        self.assertIn("Instance = this;", res["awake"]["text"])
+        self.assertEqual(res["awake"]["sha256"], res["out"]["sha256"])
+
+        self.assertEqual(res["overloaded"]["qualified"], "Game.UI.DrivingHud.SetGap")
+        self.assertEqual(len(res["overloaded"]["overloads"]), 1)
+        self.assertIn("bool clamp", res["overloaded"]["overloads"][0]["signature"])
+
+        self.assertEqual(res["expr_prop"]["kind"], "property")
+        self.assertIn("steerGap * 1.1f", res["expr_prop"]["text"])
+
+        self.assertIn("[Header(", res["field_sym"]["text"])
+        self.assertIn("ambiguous", res["ambig_err"])
+        self.assertIn("ItemSlot.Reset", res["ambig_err"])
+        self.assertEqual(res["qualified_reset"]["qualified"], "Game.UI.DrivingHud.Reset")
+        self.assertIn("SetGap", res["missing_err"])
+
+    def test_check_syntax_for_csharp_valid_and_invalid_cases(self):
+        valid_cs = self.root / "src" / "Valid.cs"
+        valid_cs.write_text(
+            "using System;\n"
+            "#region Core\n"
+            "public class Valid\n"
+            "{\n"
+            "    public string Format(float x, bool ok)\n"
+            "    {\n"
+            "        // Comment with unmatched { ( [ \"\n"
+            "        /* Block comment with } ] ) */\n"
+            "        char q = '\\'';\n"
+            "        string v = @\"verbatim \"\" { [ \n multi \";\n"
+            "        string s = $\"val={x:F2}, brace={{ok}}, cond={(ok ? \"y\" : \"n\")}\";\n"
+            "        string raw = \"\"\"raw { [ ( \"\"\";\n"
+            "#if UNITY_EDITOR\n"
+            "        if (ok)\n"
+            "        {\n"
+            "            return s + v + raw + q;\n"
+            "        }\n"
+            "#elif UNITY_WEBGL\n"
+            "        if (!ok)\n"
+            "        {\n"
+            "            return s;\n"
+            "        }\n"
+            "#else\n"
+            "        return s;\n"
+            "#endif\n"
+            "        return s;\n"
+            "    }\n"
+            "}\n"
+            "#endregion\n",
+            encoding="utf-8",
+        )
+        ok_res = run_query(self.workspace, 'check_syntax("src/Valid.cs")')["result"]
+        self.assertTrue(ok_res["ok"], ok_res)
+        self.assertEqual(ok_res["language"], "csharp")
+
+        bad_cases = [
+            ("unclosed_brace.cs", "public class A {\n    void F() {\n}\n", "Unclosed '{'"),
+            ("mismatch_paren.cs", "public class A {\n    void F(int x] {}\n}\n", "Mismatched closing ']'"),
+            ("unclosed_str.cs", "public class A {\n    string s = \"oops;\n}\n", "Unclosed string"),
+            ("unclosed_comment.cs", "public class A {\n    /* never closed\n}\n", "Unclosed block comment"),
+            ("unclosed_if.cs", "#if UNITY_EDITOR\npublic class A {}\n", "Unclosed #if"),
+            ("elif_after_else.cs", "#if A\n#else\n#elif B\n#endif\n", "#elif after #else"),
+            (
+                "branch_mismatch.cs",
+                "public class A {\n#if A\n    void F() {\n#else\n    void F() {}\n#endif\n    }\n}\n",
+                "Mismatched bracket balance",
+            ),
+        ]
+        for fname, content, expected_sub in bad_cases:
+            with self.subTest(case=fname):
+                (self.root / "src" / fname).write_text(content, encoding="utf-8")
+                chk = run_query(self.workspace, f'check_syntax("src/{fname}")')["result"]
+                self.assertFalse(chk["ok"], chk)
+                self.assertEqual(chk["language"], "csharp")
+                self.assertIn(expected_sub, chk["error"])
+                self.assertIsInstance(chk["line"], int)
+
+    def test_dir_tree_cache_speeds_up_scans_and_invalidates_on_writes_and_ttl(self):
+        tree_dir = self.root / "Assets" / "TreeCache"
+        sub_dir = tree_dir / "Sub"
+        sub_dir.mkdir(parents=True)
+        (tree_dir / "a.cs").write_text("TOKEN_A = 1;\n", encoding="utf-8")
+        (sub_dir / "b.cs").write_text("TOKEN_B = 2;\n", encoding="utf-8")
+        old_ts = time.time() - 10.0
+        for p in (tree_dir / "a.cs", sub_dir / "b.cs", sub_dir, tree_dir, self.root / "Assets"):
+            os.utime(p, (old_ts, old_ts))
+
+        with patch.object(workspace, "DIR_CACHE_TTL_SECONDS", 10.0), \
+                patch.object(workspace.os, "scandir", wraps=os.scandir) as spy_scandir:
+            # 1. Cold search populates directory cache
+            r1 = self.workspace.search_text("Assets/TreeCache", "TOKEN_A", "*.cs")
+            self.assertEqual([m["path"] for m in r1["matches"]], ["Assets/TreeCache/a.cs"])
+            cold_calls = spy_scandir.call_count
+            self.assertEqual(cold_calls, 2)  # TreeCache + Sub
+
+            # 2. Warm search and walk_files hit directory cache with 0 os.scandir calls
+            r2 = self.workspace.search_text("Assets/TreeCache", "TOKEN_B", "*.cs")
+            self.assertEqual([m["path"] for m in r2["matches"]], ["Assets/TreeCache/Sub/b.cs"])
+            w1 = self.workspace.walk_files("Assets/TreeCache", "*.cs")
+            self.assertEqual(w1, ["Assets/TreeCache/a.cs", "Assets/TreeCache/Sub/b.cs"])
+            self.assertEqual(spy_scandir.call_count, cold_calls)
+
+            # 3. create_file invalidates parent directory immediately
+            self.workspace.create_file("Assets/TreeCache/c.cs", "TOKEN_C = 3;\n")
+            w2 = self.workspace.walk_files("Assets/TreeCache", "*.cs")
+            self.assertIn("Assets/TreeCache/c.cs", w2)
+            self.assertGreater(spy_scandir.call_count, cold_calls)
+
+            # 4. create_directory & move_file invalidate affected directories immediately
+            self.workspace.create_directory("Assets/TreeCache/Extra")
+            self.workspace.move_file("Assets/TreeCache/c.cs", "Assets/TreeCache/Extra/c_moved.cs")
+            w3 = self.workspace.walk_files("Assets/TreeCache", "*.cs")
+            self.assertNotIn("Assets/TreeCache/c.cs", w3)
+            self.assertIn("Assets/TreeCache/Extra/c_moved.cs", w3)
+
+            # 5. Expiring TTL forces fresh os.scandir on next call
+            before_ttl_calls = spy_scandir.call_count
+            with patch.object(workspace.time, "monotonic", return_value=time.monotonic() + 60.0):
+                w4 = self.workspace.walk_files("Assets/TreeCache", "*.cs")
+            self.assertEqual(w4, w3)
+            self.assertGreater(spy_scandir.call_count, before_ttl_calls)
+
+    def test_json_dumps_supports_ensure_ascii_and_separators(self):
+        script = """
+data = {"msg": "привет", "n": 1}
+s_utf8 = json.dumps(data, ensure_ascii=False)
+s_ascii = json.dumps(data, ensure_ascii=True)
+s_compact = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+bad_sep = False
+try:
+    json.dumps(data, separators=(",",))
+except TypeError:
+    bad_sep = True
+result = {
+    "s_utf8": s_utf8,
+    "s_ascii": s_ascii,
+    "s_compact": s_compact,
+    "bad_sep": bad_sep,
+}
+"""
+        res = run_query(self.workspace, script)["result"]
+        self.assertIn("привет", res["s_utf8"])
+        self.assertIn("\\u043f", res["s_ascii"])
+        self.assertEqual(res["s_compact"], '{"msg":"привет","n":1}')
+        self.assertTrue(res["bad_sep"])
+
+    def test_code_nav_supports_lua_js_ts_and_json(self):
+        # 1. Lua
+        lua_file = self.root / "src" / "bot_ai.lua"
+        lua_file.write_text(
+            "--[=[\n"
+            "  Block comment with unmatched function if end ( [\n"
+            "]=]\n"
+            "local MAX_RANGE = 900\n"
+            "BotAI = {\n"
+            "    version = 2,\n"
+            "}\n"
+            "\n"
+            "function BotAI:Think(hero)\n"
+            "    local function innerHelper(x)\n"
+            "        return x + 1\n"
+            "    end\n"
+            "    for i = 1, 3 do\n"
+            "        if hero.end_time then\n"
+            "            repeat\n"
+            "                i = innerHelper(i)\n"
+            "            until i > 2\n"
+            "        end\n"
+            "    end\n"
+            "end\n"
+            "\n"
+            "BotAI.Reset = function()\n"
+            "    local s = [[long string with if end {]]\n"
+            "    return s\n"
+            "end\n",
+            encoding="utf-8",
+        )
+        (self.root / "src" / "broken.lua").write_text(
+            "function Bad()\n    repeat\n        x = 1\n    end\nend\n",
+            encoding="utf-8",
+        )
+
+        # 2. TypeScript / JavaScript
+        ts_file = self.root / "src" / "panel.ts"
+        ts_file.write_text(
+            "export const API_VERSION = 2;\n"
+            "export type PanelId = 'vip' | 'shop';\n"
+            "\n"
+            "export interface PanelState {\n"
+            "    open: boolean;\n"
+            "}\n"
+            "\n"
+            "export class PanelController {\n"
+            "    private activeId: PanelId = 'vip';\n"
+            "\n"
+            "    async openPanel(id: PanelId): Promise<void> {\n"
+            "        const msg = `Opening ${id} / ${10 / 2}`;\n"
+            "        const re = /panel\\/(\\w+)/gi;\n"
+            "        if (re.test(msg)) {\n"
+            "            this.activeId = id;\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+            "\n"
+            "export const formatLabel = (name: string) => {\n"
+            "    function helper(s: string) { return s.trim(); }\n"
+            "    return helper(name);\n"
+            "};\n",
+            encoding="utf-8",
+        )
+        (self.root / "src" / "broken.js").write_text(
+            "function oops() {\n  const s = `unclosed ${1 + 2};\n}\n",
+            encoding="utf-8",
+        )
+
+        # 3. JSON
+        json_file = self.root / "src" / "manifest.json"
+        json_file.write_text(
+            "{\n"
+            '  "name": "car-obby",\n'
+            '  "scripts": {\n'
+            '    "build": "vite build",\n'
+            '    "test": "vitest"\n'
+            "  },\n"
+            '  "tags": ["obby", "cars"]\n'
+            "}\n",
+            encoding="utf-8",
+        )
+        (self.root / "src" / "broken.json").write_text('{\n  "a": 1,\n}\n', encoding="utf-8")
+
+        script = """
+lua_ok = check_syntax("src/bot_ai.lua")
+lua_bad = check_syntax("src/broken.lua")
+lua_out = file_outline("src/bot_ai.lua")
+lua_nested = file_outline("src/bot_ai.lua", include_nested=True)
+lua_method = read_symbol("src/bot_ai.lua", "BotAI:Think")
+lua_inner = read_symbol("src/bot_ai.lua", "innerHelper")
+
+ts_ok = check_syntax("src/panel.ts")
+js_bad = check_syntax("src/broken.js")
+ts_out = file_outline("src/panel.ts")
+ts_nested = file_outline("src/panel.ts", include_nested=True)
+ts_method = read_symbol("src/panel.ts", "PanelController.openPanel")
+ts_arrow = read_symbol("src/panel.ts", "formatLabel")
+ts_inner = read_symbol("src/panel.ts", "helper")
+
+json_ok = check_syntax("src/manifest.json")
+json_bad = check_syntax("src/broken.json")
+json_out = file_outline("src/manifest.json")
+json_scripts = read_symbol("src/manifest.json", "scripts")
+json_build = read_symbol("src/manifest.json", "scripts.build")
+
+result = {
+    "lua_ok": lua_ok,
+    "lua_bad": lua_bad,
+    "lua_quals": [s["qualified"] for s in lua_out["symbols"]],
+    "lua_nested_quals": [s["qualified"] for s in lua_nested["symbols"]],
+    "lua_method": lua_method,
+    "lua_inner": lua_inner,
+    "ts_ok": ts_ok,
+    "js_bad": js_bad,
+    "ts_quals": [s["qualified"] for s in ts_out["symbols"]],
+    "ts_nested_quals": [s["qualified"] for s in ts_nested["symbols"]],
+    "ts_method": ts_method,
+    "ts_arrow": ts_arrow,
+    "ts_inner": ts_inner,
+    "json_ok": json_ok,
+    "json_bad": json_bad,
+    "json_quals": [s["qualified"] for s in json_out["symbols"]],
+    "json_scripts": json_scripts,
+    "json_build": json_build,
+}
+"""
+        res = run_query(self.workspace, script)["result"]
+
+        # Lua assertions
+        self.assertTrue(res["lua_ok"]["ok"], res["lua_ok"])
+        self.assertEqual(res["lua_ok"]["language"], "lua")
+        self.assertFalse(res["lua_bad"]["ok"])
+        self.assertIn("until", res["lua_bad"]["error"])
+        self.assertIn("MAX_RANGE", res["lua_quals"])
+        self.assertIn("BotAI", res["lua_quals"])
+        self.assertIn("BotAI:Think", res["lua_quals"])
+        self.assertIn("BotAI.Reset", res["lua_quals"])
+        self.assertNotIn("BotAI:Think.innerHelper", res["lua_quals"])
+        self.assertIn("BotAI:Think.innerHelper", res["lua_nested_quals"])
+        self.assertEqual(res["lua_method"]["start_line"], 9)
+        self.assertEqual(res["lua_method"]["end_line"], 20)
+        self.assertIn("repeat", res["lua_method"]["text"])
+        self.assertEqual(res["lua_inner"]["qualified"], "BotAI:Think.innerHelper")
+
+        # TypeScript / JavaScript assertions
+        self.assertTrue(res["ts_ok"]["ok"], res["ts_ok"])
+        self.assertEqual(res["ts_ok"]["language"], "typescript")
+        self.assertFalse(res["js_bad"]["ok"])
+        self.assertEqual(res["js_bad"]["language"], "javascript")
+        self.assertIn("template", res["js_bad"]["error"])
+        self.assertIn("API_VERSION", res["ts_quals"])
+        self.assertIn("PanelId", res["ts_quals"])
+        self.assertIn("PanelState", res["ts_quals"])
+        self.assertIn("PanelController", res["ts_quals"])
+        self.assertIn("PanelController.openPanel", res["ts_quals"])
+        self.assertIn("formatLabel", res["ts_quals"])
+        self.assertNotIn("formatLabel.helper", res["ts_quals"])
+        self.assertIn("formatLabel.helper", res["ts_nested_quals"])
+        self.assertEqual(res["ts_method"]["kind"], "async_method")
+        self.assertIn("this.activeId = id;", res["ts_method"]["text"])
+        self.assertEqual(res["ts_arrow"]["kind"], "function")
+        self.assertEqual(res["ts_inner"]["qualified"], "formatLabel.helper")
+
+        # JSON assertions
+        self.assertTrue(res["json_ok"]["ok"], res["json_ok"])
+        self.assertEqual(res["json_ok"]["language"], "json")
+        self.assertFalse(res["json_bad"]["ok"])
+        self.assertEqual(res["json_bad"]["language"], "json")
+        self.assertIn("name", res["json_quals"])
+        self.assertIn("scripts", res["json_quals"])
+        self.assertIn("scripts.build", res["json_quals"])
+        self.assertIn("tags", res["json_quals"])
+        self.assertEqual(res["json_scripts"]["start_line"], 3)
+        self.assertEqual(res["json_scripts"]["end_line"], 6)
+        self.assertIn('"vite build"', res["json_scripts"]["text"])
+        self.assertEqual(res["json_build"]["start_line"], 4)
+
 
 class UnifiedRunCodeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -1413,6 +2170,46 @@ result = {
         self.assertFalse((self.root / "src" / "new_file.txt").exists())
         self.assertTrue((self.root / "src" / "b.py").exists())
         self.assertFalse((self.root / "src" / "b_renamed.py").exists())
+
+    async def test_run_code_compact_edit_omits_diff_by_default_unless_requested(self):
+        script = """
+va = read_version("src/a.py")
+r_compact = replace_text("src/a.py", va["sha256"], "ALPHA = 1", "ALPHA = 10\\nEXTRA = 99")
+r_with_diff = batch_replace(
+    "src/a.py",
+    r_compact["sha256"],
+    [{"old_text": "BETA = 2", "new_text": "BETA = 20"}],
+    include_diff=True,
+)
+vb = read_version("src/b.py")
+r_lines_compact = replace_lines("src/b.py", vb["sha256"], 2, 2, "LINE_2_NEW")
+r_dry = replace_lines("src/b.py", r_lines_compact["sha256"], 1, 1, "LINE_1_PREVIEW", dry_run=True)
+result = {
+    "r_compact": r_compact,
+    "r_with_diff": r_with_diff,
+    "r_lines_compact": r_lines_compact,
+    "r_dry": r_dry,
+}
+"""
+        reply = await run_code(self.workspace, script)
+        res = reply["result"]
+        self.assertTrue(res["r_compact"]["written"])
+        self.assertNotIn("diff", res["r_compact"])
+        self.assertEqual(res["r_compact"]["lines_added"], 2)
+        self.assertEqual(res["r_compact"]["lines_removed"], 1)
+
+        self.assertTrue(res["r_with_diff"]["written"])
+        self.assertIn("+BETA = 20", res["r_with_diff"]["diff"])
+        self.assertEqual(res["r_with_diff"]["lines_added"], 1)
+        self.assertEqual(res["r_with_diff"]["lines_removed"], 1)
+
+        self.assertTrue(res["r_lines_compact"]["written"])
+        self.assertNotIn("diff", res["r_lines_compact"])
+        self.assertEqual(res["r_lines_compact"]["lines_added"], 1)
+
+        self.assertFalse(res["r_dry"]["written"])
+        self.assertIn("+LINE_1_PREVIEW", res["r_dry"]["diff"])
+        self.assertEqual(res["r_dry"]["lines_added"], 1)
 
     async def test_run_code_enforces_write_limit_read_only_and_stale_sha(self):
         limit_script = """
