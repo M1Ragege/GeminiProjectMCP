@@ -25,6 +25,7 @@ from manager_service import Manager, PROFILE_DIR
 
 
 WINDOW_TITLE = "Project Files MCP"
+RELEASE_CHECK_EVENT = r"Local\GeminiProjectFilesCheckUpdates"
 APP_PROFILE_DIR = PROFILE_DIR / "app-window"
 LAUNCHER_LOG_PATH = PROFILE_DIR / "launcher.log"
 
@@ -96,6 +97,11 @@ def _focus_existing_window() -> bool:
             if win32gui.IsIconic(hwnd):
                 win32gui.ShowWindow(hwnd, 9)  # SW_RESTORE
             win32gui.SetForegroundWindow(hwnd)
+            recheck = win32event.CreateEvent(None, False, False, RELEASE_CHECK_EVENT)
+            try:
+                win32event.SetEvent(recheck)
+            finally:
+                recheck.Close()
             return True
     except Exception:
         pass
@@ -231,39 +237,39 @@ def _run_with_chromium_app(server: LauncherHTTPServer, app: LauncherApp) -> None
 def main() -> None:
     lock = win32event.CreateMutex(None, False, r"Local\GeminiProjectFilesManager")
     already_open = win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
-    if already_open:
-        # If the user just closed the window and immediately reopened it, give the old process a moment to release the mutex.
-        if not _focus_existing_window():
-            deadline = time.monotonic() + 3.5
-            while time.monotonic() < deadline:
-                lock.Close()
-                time.sleep(0.2)
-                lock = win32event.CreateMutex(None, False, r"Local\GeminiProjectFilesManager")
-                already_open = win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
-                if not already_open:
-                    break
-                if _focus_existing_window():
-                    lock.Close()
-                    return
-        if already_open:
+    # A launcher that just closed may still be releasing its mutex.
+    deadline = time.monotonic() + 3.5
+    while already_open:
+        if _focus_existing_window():
+            lock.Close()
+            return
+        if time.monotonic() >= deadline:
             try:
-                if not _focus_existing_window():
-                    root = tk.Tk()
-                    try:
-                        root.withdraw()
-                        messagebox.showinfo(
-                            WINDOW_TITLE,
-                            "Панель уже открыта. Найди её на панели задач.",
-                            parent=root,
-                        )
-                    finally:
-                        root.destroy()
+                root = tk.Tk()
+                try:
+                    root.withdraw()
+                    messagebox.showinfo(
+                        WINDOW_TITLE,
+                        "Панель уже открыта. Найди её на панели задач.",
+                        parent=root,
+                    )
+                finally:
+                    root.destroy()
             finally:
                 lock.Close()
             return
+        lock.Close()
+        time.sleep(0.2)
+        lock = win32event.CreateMutex(None, False, r"Local\GeminiProjectFilesManager")
+        already_open = win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
 
     manager = Manager()
-    app = LauncherApp(manager, release_checker=ReleaseChecker())
+    recheck = win32event.CreateEvent(None, False, False, RELEASE_CHECK_EVENT)
+    app = LauncherApp(
+        manager,
+        release_checker=ReleaseChecker(),
+        release_check_requested=lambda: win32event.WaitForSingleObject(recheck, 0) == win32event.WAIT_OBJECT_0,
+    )
     server = LauncherHTTPServer(app, host="127.0.0.1", port=0)
     http_thread = threading.Thread(target=server.serve_forever, daemon=True)
     http_thread.start()
@@ -275,6 +281,7 @@ def main() -> None:
         server.shutdown()
         server.server_close()
         http_thread.join(timeout=2)
+        recheck.Close()
         lock.Close()
 
 

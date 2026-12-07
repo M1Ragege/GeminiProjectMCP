@@ -191,6 +191,37 @@
       z-index: 20;
     }
 
+    .update-banner {
+      margin: 14px 16px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius-card);
+      background: var(--accent-soft);
+    }
+    .update-banner-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+    }
+    .update-banner-title { margin: 0; font-size: 16px; }
+    .update-banner-notes {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--accent-border);
+      max-height: min(38vh, 280px);
+      overflow: auto;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+    }
+    .update-banner-notes > * + * { margin-top: 8px; }
+    .update-banner-notes :is(h1, h2, h3, h4, h5, h6) { font-size: 14px; font-weight: 650; }
+    .update-banner-notes :is(ul, ol) { padding-left: 20px; }
+    .update-banner-notes li + li { margin-top: 4px; }
+    .update-banner-notes code { font-family: var(--font-mono); }
+    .update-banner-notes pre { overflow-x: auto; }
+
     .brand {
       display: flex;
       align-items: center;
@@ -789,7 +820,7 @@
       flex-wrap: wrap;
       gap: 6px;
     }
-    #updatesPanel[hidden], #releaseLink[hidden] { display: none; }
+    #updatesPanel[hidden], #updateBanner[hidden], #updateStatus[hidden] { display: none; }
 
     .url-box {
       display: flex;
@@ -1523,6 +1554,14 @@
       </div>
     </header>
 
+    <section id="updateBanner" class="update-banner" aria-labelledby="updateBannerTitle" hidden>
+      <div class="update-banner-head">
+        <h2 id="updateBannerTitle" class="update-banner-title" aria-live="polite"></h2>
+        <a id="releaseLink" class="btn btn-primary btn-xs" target="_blank" rel="noopener noreferrer">Открыть релиз на GitHub</a>
+      </div>
+      <div id="updateBannerNotes" class="update-banner-notes"></div>
+    </section>
+
     <!-- 2-COLUMN SPLIT BODY -->
     <div class="app-body">
 
@@ -1676,7 +1715,6 @@
           </div>
           <div id="updateStatus" class="setting-desc" role="status"></div>
           <div class="panel-actions">
-            <a id="releaseLink" class="btn btn-primary btn-xs" target="_blank" rel="noopener noreferrer" hidden>Открыть релиз</a>
             <button id="checkUpdatesBtn" class="btn btn-secondary btn-xs" type="button">Проверить</button>
           </div>
         </section>
@@ -1878,6 +1916,7 @@
       logUnreadCount: 0,
       expandedLogIds: new Set(),
       data: null,
+      renderedReleaseNotes: null,
       unityTimer: null,
       stateInFlight: false,
       logsInFlight: false,
@@ -2222,22 +2261,35 @@
 
     function renderUpdates() {
       const updates = ui.data.updates;
+      const available = updates?.status === 'available';
       document.getElementById('updatesPanel').hidden = !updates;
+      document.getElementById('updateBanner').hidden = !available;
       if (!updates) return;
       const labels = {
         checking: 'Проверяем релиз на GitHub…',
         current: 'Обновлений нет',
-        available: `Доступна версия ${updates.latest_version}`,
         error: 'Не удалось проверить обновления',
       };
       document.getElementById('launcherVersion').textContent = `v${updates.current_version}`;
       const status = document.getElementById('updateStatus');
       const label = labels[updates.status] || '';
+      status.hidden = !label;
       if (status.textContent !== label) status.textContent = label;
       document.getElementById('checkUpdatesBtn').disabled = updates.status === 'checking';
-      const link = document.getElementById('releaseLink');
-      link.hidden = updates.status !== 'available';
-      if (!link.hidden) link.href = updates.release_url;
+      if (!available) return;
+
+      const title = document.getElementById('updateBannerTitle');
+      const titleText = `Доступно обновление v${updates.latest_version}`;
+      if (title.textContent !== titleText) title.textContent = titleText;
+      document.getElementById('releaseLink').href = updates.release_url;
+      const markup = updates.release_notes_html || '';
+      if (ui.renderedReleaseNotes !== markup) {
+        const notes = document.getElementById('updateBannerNotes');
+        // The launcher server retains only formatted text in release notes.
+        if (markup) notes.innerHTML = markup;
+        else notes.textContent = 'GitHub не вернул описание изменений.';
+        ui.renderedReleaseNotes = markup;
+      }
     }
 
     function renderActiveFolders() {

@@ -76,6 +76,7 @@ class LauncherApp:
         open_local_callback: Callable[[str], None] | None = None,
         run_tests_callback: Callable[[list[str]], dict[str, Any]] | None = None,
         release_checker: ReleaseChecker | None = None,
+        release_check_requested: Callable[[], bool] | None = None,
         html_path: Path = UI_HTML_PATH,
     ):
         self.manager = manager
@@ -83,6 +84,7 @@ class LauncherApp:
         self.open_local_callback = open_local_callback or self._default_open_local
         self.run_tests_callback = run_tests_callback
         self.release_checker = release_checker
+        self.release_check_requested = release_check_requested
         self.html_path = Path(html_path)
         self.token = secrets.token_urlsafe(24)
         self._lock = threading.RLock()
@@ -253,6 +255,8 @@ class LauncherApp:
     def get_state(self) -> dict[str, Any]:
         with self._track_operation():
             with self._lock:
+                if self.release_checker and self.release_check_requested and self.release_check_requested():
+                    self.release_checker.check()
                 return self._build_state_locked()
 
     def check_updates(self) -> dict | None:

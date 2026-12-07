@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -509,8 +509,6 @@ class LauncherServerTests(unittest.TestCase):
         mock_play.assert_called_once_with("error", "bell", async_play=True)
 
     def test_account_count_and_update_check_are_exposed_to_the_launcher(self):
-        from unittest.mock import Mock
-
         self.app.release_checker = Mock()
         self.app.release_checker.status.return_value = {"current_version": "1.1.0", "status": "checking"}
         with patch.object(self.manager, "status", return_value=Status(None, False, True, True, linked_accounts=3)):
@@ -523,6 +521,19 @@ class LauncherServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(status["status"], "checking")
         self.app.release_checker.check.assert_called_once_with()
+
+    def test_update_check_runs_at_start_and_on_reopening(self):
+        checker = Mock()
+        reopen = Mock(side_effect=[False, True, False])
+        app = LauncherApp(self.manager, release_checker=checker, release_check_requested=reopen)
+        self.addCleanup(app.shutdown)
+
+        checker.check.assert_called_once_with()
+        app.get_state()
+        checker.check.assert_called_once_with()
+        app.get_state()
+        app.get_state()
+        self.assertEqual(checker.check.call_count, 2)
 
     def test_tests_runner_endpoints_and_ui_markers(self):
         token = self.app.token
