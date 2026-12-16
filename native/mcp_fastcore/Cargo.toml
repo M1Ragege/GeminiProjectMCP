@@ -1,0 +1,38 @@
+[package]
+name = "mcp_fastcore"
+version = "0.3.0"
+edition = "2021"
+description = "Native Rust/PyO3 accelerator for GeminiProjectMCP (in-process search, Unity GUID index, optional C# tree-sitter AST)"
+license = "MIT"
+
+[lib]
+name = "_mcp_fastcore"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Enabled by maturin during .pyd/.whl builds; kept off for `cargo test` linking on Windows
+extension-module = ["pyo3/extension-module"]
+# Optional embedded tree-sitter C# parser (requires a C compiler: MSVC cl.exe or MinGW gcc.exe)
+csharp-ast = ["dep:tree-sitter", "dep:tree-sitter-c-sharp"]
+
+[dependencies]
+# abi3-py311 + generate-import-lib builds a portable .pyd for Python 3.11+ without MSVC/dlltool
+pyo3 = { version = "0.23", features = ["abi3-py311", "generate-import-lib"] }
+ignore = "0.4"
+memchr = "2.7"
+rayon = "1.10"
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+tree-sitter = { version = "0.24", optional = true }
+tree-sitter-c-sharp = { version = "0.23", optional = true }
+
+[dev-dependencies]
+tempfile = "3.14"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

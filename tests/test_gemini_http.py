@@ -16,7 +16,8 @@ from starlette.testclient import TestClient
 from mcp.server.auth.provider import RefreshToken
 from mcp.shared.auth import OAuthClientInformationFull
 
-from gemini_http import GeminiAuthorization, SCOPE
+from gemini_http import ACCESS_GRACE_SECONDS, GeminiAuthorization, SCOPE
+from session_policy import REMOTE_READ_ONLY_SCOPE
 from server import create_server
 from workspace import Workspace
 
@@ -54,7 +55,7 @@ class GeminiHttpTests(unittest.TestCase):
         self.assertIn("resource_metadata", response.headers["www-authenticate"])
         metadata = self.client.get("/.well-known/oauth-protected-resource").json()
         self.assertEqual(metadata["resource"], PUBLIC)
-        self.assertEqual(metadata["scopes_supported"], [SCOPE])
+        self.assertEqual(metadata["scopes_supported"], [SCOPE, REMOTE_READ_ONLY_SCOPE])
 
     def test_only_google_callbacks_can_register(self):
         reply = self.client.post("/register", json={"redirect_uris": ["https://elsewhere.example/r/test"]})
@@ -118,12 +119,20 @@ class GeminiHttpTests(unittest.TestCase):
                                      "old_text": "42", "new_text": "43"})
         self.assertTrue(edit["written"])
         self.assertEqual(call("read_file", {"path": "test.py"})["text"], "answer = 43\n")
-        refresh = self.client.post("/token", data={"client_id": client_id,
-                                                   "grant_type": "refresh_token",
-                                                   "refresh_token": access["refresh_token"]})
-        self.assertEqual(refresh.status_code, 200, refresh.text)
-        self.assertNotEqual(refresh.json()["access_token"], access["access_token"])
-        self.assertEqual(self.client.post("/mcp", headers=headers, json=INITIALIZE).status_code, 401)
+        clock = [5000.0]
+        with patch("gemini_http.time.monotonic", side_effect=lambda: clock[0]):
+            refresh = self.client.post("/token", data={"client_id": client_id,
+                                                       "grant_type": "refresh_token",
+                                                       "refresh_token": access["refresh_token"]})
+            self.assertEqual(refresh.status_code, 200, refresh.text)
+            self.assertNotEqual(refresh.json()["access_token"], access["access_token"])
+            # In-flight parallel calls with the previous access token succeed during the grace window.
+            self.assertEqual(self.client.post("/mcp", headers=headers, json=INITIALIZE).status_code, 200)
+            # Once the grace window expires, the rotated token is rejected.
+            clock[0] += ACCESS_GRACE_SECONDS + 1.0
+            self.assertEqual(self.client.post("/mcp", headers=headers, json=INITIALIZE).status_code, 401)
+            new_headers = {**headers, "Authorization": f"Bearer {refresh.json()['access_token']}"}
+            self.assertEqual(self.client.post("/mcp", headers=new_headers, json=INITIALIZE).status_code, 200)
 
     @unittest.skipUnless(os.name == "nt", "Windows DPAPI required")
     def test_legacy_and_new_oauth_grants_survive_restart_and_revoke_independently(self):
@@ -263,3 +272,36 @@ class GeminiHttpTests(unittest.TestCase):
                 "resource": PUBLIC,
             })
             self.assertEqual(expired.status_code, 400)
+
+    def test_refresh_grace_period_concurrent_refresh_and_revoke_clears_grace(self):
+        client = OAuthClientInformationFull(
+            client_id="parallel-client",
+            redirect_uris=[CALLBACK],
+            token_endpoint_auth_method="none",
+            scope=SCOPE,
+        )
+        refresh = RefreshToken(
+            token=secrets.token_urlsafe(32),
+            client_id=client.client_id,
+            scopes=[SCOPE],
+            expires_at=int(time.time()) + 3600,
+        )
+        first = self.auth.issue_access(client, refresh, [SCOPE])
+
+        async def _run_concurrent_refreshes():
+            t1, t2 = await asyncio.gather(
+                self.auth.exchange_refresh_token(client, refresh, [SCOPE]),
+                self.auth.exchange_refresh_token(client, refresh, [SCOPE]),
+            )
+            self.assertNotEqual(t1.access_token, t2.access_token)
+            # Original token, first concurrent refresh token, and latest token are all valid in grace window.
+            self.assertIsNotNone(await self.auth.load_access_token(first.access_token))
+            self.assertIsNotNone(await self.auth.load_access_token(t1.access_token))
+            self.assertIsNotNone(await self.auth.load_access_token(t2.access_token))
+            # Revoking the grant immediately invalidates active AND grace-period access tokens.
+            await self.auth.revoke_token(refresh)
+            self.assertIsNone(await self.auth.load_access_token(first.access_token))
+            self.assertIsNone(await self.auth.load_access_token(t1.access_token))
+            self.assertIsNone(await self.auth.load_access_token(t2.access_token))
+
+        asyncio.run(_run_concurrent_refreshes())

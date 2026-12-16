@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 from datetime import timedelta
 import json
-from typing import Any
+import threading
+import time
+from typing import Any, Callable
 from urllib.parse import urlsplit, urlunsplit
 
 import anyio
@@ -24,6 +27,9 @@ from mcp.types import (
 )
 from pydantic import AnyUrl
 
+import outcomes
+from unity_actions import DispatchPolicy, RetryDecision, classify_dispatch, retry_decision
+
 
 DEFAULT_UNITY_HOST = "127.0.0.1"
 DEFAULT_UNITY_PORT = 8080
@@ -33,16 +39,28 @@ DEFAULT_CONNECT_TIMEOUT = 10.0
 DEFAULT_CALL_TIMEOUT = 60.0
 MAX_CALL_TIMEOUT = 300.0
 MAX_TEXT_CHARS = 120_000
+MAX_STRUCTURED_PREVIEW_CHARS = 48_000
 MAX_BINARY_CHARS = 64_000
+MAX_SCREENSHOT_BINARY_CHARS = 6_000_000
 MAX_LIST_PAGES = 20
 COMPACT_DESCRIPTION_CHARS = 300
 DEFAULT_READ_CONCURRENCY = 8
 MAX_READ_CONCURRENCY = 16
+DEFAULT_EDIT_MODE_CACHE_TTL = 10.0
+TOOL_CATALOG_TTL = 15.0
+DEFAULT_SESSION_RETRY_DELAYS: tuple[float, ...] = (0.4, 0.8, 1.5, 2.5)
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 class UnityBridgeError(RuntimeError):
     """Raised when the Unity MCP bridge cannot validate, connect, or execute a request."""
+
+    def __init__(self, *args, code: str | None = None, dispatched: bool | None = None,
+                 retry: str | None = None) -> None:
+        super().__init__(*args)
+        self.code = code
+        self.dispatched = dispatched
+        self.retry = retry
 
 
 def validate_unity_url(url: str) -> str:
@@ -110,6 +128,143 @@ def _is_recoverable_transport_error(exc: BaseException) -> bool:
     return False
 
 
+_NOT_READY_MARKERS = (
+    "session not ready",
+    "ping not answered",
+    "domain reload in progress",
+    "compilation in progress",
+    "editor is reloading",
+    "unity instance is not connected",
+    "unity instance is reloading",
+)
+
+
+def _bare_not_ready(text: str) -> bool:
+    # A bare status is not an arbitrary log line mentioning the same phrase.
+    return text.strip().casefold().rstrip(".!").removesuffix(", please retry") in _NOT_READY_MARKERS
+
+
+def _is_session_not_ready_text(text: str) -> bool:
+    low = (text or "").casefold()
+    if any(token in low for token in _NOT_READY_MARKERS):
+        return True
+    if ("please retry" in low or "try again" in low) and any(
+        token in low
+        for token in ("not ready", "reload", "reconnecting", "busy", "disconnected", "compiling")
+    ):
+        return True
+    return False
+
+
+def _dict_indicates_session_not_ready(obj: Any, *, depth: int = 0) -> bool:
+    if depth > 2 or not isinstance(obj, dict):
+        return False
+    succ = obj.get("success")
+    is_succ_true = (succ is True) or (isinstance(succ, str) and succ.strip().casefold() == "true")
+    is_succ_false = (succ is False) or (isinstance(succ, str) and succ.strip().casefold() == "false")
+    if is_succ_true:
+        return False
+    if is_succ_false or obj.get("isError") is True or obj.get("is_error") is True:
+        for key in ("error", "message", "detail"):
+            val = obj.get(key)
+            if isinstance(val, str) and _is_session_not_ready_text(val):
+                return True
+        data_val = obj.get("data")
+        if isinstance(data_val, str) and _is_session_not_ready_text(data_val):
+            return True
+        if isinstance(data_val, dict):
+            return _dict_indicates_session_not_ready(data_val, depth=depth + 1)
+    else:
+        err = obj.get("error")
+        if isinstance(err, str) and _is_session_not_ready_text(err):
+            return True
+    return False
+
+
+def _payload_is_session_not_ready(payload: dict[str, Any]) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    structured = payload.get("structured_content")
+    if structured is not None and _dict_indicates_session_not_ready(structured):
+        return True
+    for block in payload.get("content", ()):
+        if not isinstance(block, dict) or block.get("type") != "text":
+            continue
+        raw = str(block.get("text") or "").strip()
+        if not raw:
+            continue
+        if structured is None and _bare_not_ready(raw):
+            return True
+        if raw.startswith("{"):
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict) and _dict_indicates_session_not_ready(parsed):
+                return True
+    for item in payload.get("contents", ()):
+        if not isinstance(item, dict):
+            continue
+        raw = str(item.get("text") or "").strip()
+        if raw.startswith("{"):
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict) and _dict_indicates_session_not_ready(parsed):
+                return True
+    return False
+
+
+def unconfirmed_mutation_result(value: Any, *, native: bool = False) -> bool:
+    """A batch may continue after a known refusal, not a missing or transient reply."""
+    if native:
+        if not isinstance(value, dict):
+            return True
+        status = next((value[k] for k in ("callSucceeded", "ok", "success") if k in value), None)
+        if not isinstance(status, bool):
+            return True
+        if not status:
+            return any(
+                isinstance(value.get(k), str) and _is_session_not_ready_text(value[k])
+                for k in ("error", "message", "detail")
+            ) or _dict_indicates_session_not_ready(value.get("result"))
+        value = value.get("result")
+    if isinstance(value, dict) and ("content" in value or "structured_content" in value):
+        blocks = value.get("content", [])
+        if not isinstance(blocks, (list, tuple)) or value.get("structured_truncated") is True:
+            return True
+        if _payload_is_session_not_ready(value):
+            return True
+        if value.get("structured_content") is not None:
+            value = value["structured_content"]
+        else:
+            texts = [str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
+            if texts:
+                return any(_unconfirmed_value(text) for text in texts)
+            return not any(isinstance(b, dict) and b.get("type") for b in blocks)
+    return _unconfirmed_value(value)
+
+
+def _unconfirmed_value(value: Any) -> bool:
+    if isinstance(value, str):
+        if not value.strip() or _bare_not_ready(value):
+            return True
+        if value.lstrip().startswith("{"):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                return True
+    return value is None or value == {} or (
+        isinstance(value, dict)
+        and (value.get("structured_truncated") is True or _dict_indicates_session_not_ready(value))
+    )
+
+
+def _tool_invalidates_edit_mode_cache(tool_name: str, arguments: dict[str, Any] | None) -> bool:
+    return tool_name == "batch_execute" or not classify_dispatch(tool_name, arguments).replay_safe
+
+
 def _format_error(url: str, action: str, exc: BaseException) -> str:
     leaf = _unwrap_exception(exc)
     if isinstance(leaf, UnityBridgeError):
@@ -134,7 +289,12 @@ def _truncate_text(text: str, limit: int = MAX_TEXT_CHARS) -> tuple[str, bool]:
     return text[:limit], True
 
 
-def _serialize_resource_contents(item: Any, *, include_binary: bool = False) -> dict[str, Any]:
+def _serialize_resource_contents(
+    item: Any,
+    *,
+    include_binary: bool = False,
+    max_binary_chars: int = MAX_BINARY_CHARS,
+) -> dict[str, Any]:
     if isinstance(item, TextResourceContents):
         text, truncated = _truncate_text(item.text)
         data: dict[str, Any] = {"uri": str(item.uri), "text": text}
@@ -151,7 +311,7 @@ def _serialize_resource_contents(item: Any, *, include_binary: bool = False) -> 
         }
         if item.mimeType:
             data["mime_type"] = item.mimeType
-        if include_binary and len(item.blob) <= MAX_BINARY_CHARS:
+        if include_binary and len(item.blob) <= max_binary_chars:
             data["blob"] = item.blob
         else:
             data["blob_omitted"] = True
@@ -159,7 +319,12 @@ def _serialize_resource_contents(item: Any, *, include_binary: bool = False) -> 
     return {"value": str(item)}
 
 
-def _serialize_content_block(block: Any, *, include_binary: bool = False) -> dict[str, Any]:
+def _serialize_content_block(
+    block: Any,
+    *,
+    include_binary: bool = False,
+    max_binary_chars: int = MAX_BINARY_CHARS,
+) -> dict[str, Any]:
     if isinstance(block, TextContent):
         text, truncated = _truncate_text(block.text)
         item: dict[str, Any] = {"type": "text", "text": text}
@@ -173,7 +338,7 @@ def _serialize_content_block(block: Any, *, include_binary: bool = False) -> dic
             "mime_type": block.mimeType,
             "base64_length": len(block.data),
         }
-        if include_binary and len(block.data) <= MAX_BINARY_CHARS:
+        if include_binary and len(block.data) <= max_binary_chars:
             item["data"] = block.data
         else:
             item["data_omitted"] = True
@@ -185,7 +350,7 @@ def _serialize_content_block(block: Any, *, include_binary: bool = False) -> dic
             "mime_type": block.mimeType,
             "base64_length": len(block.data),
         }
-        if include_binary and len(block.data) <= MAX_BINARY_CHARS:
+        if include_binary and len(block.data) <= max_binary_chars:
             item["data"] = block.data
         else:
             item["data_omitted"] = True
@@ -193,7 +358,9 @@ def _serialize_content_block(block: Any, *, include_binary: bool = False) -> dic
     if isinstance(block, EmbeddedResource):
         return {
             "type": "resource",
-            "resource": _serialize_resource_contents(block.resource, include_binary=include_binary),
+            "resource": _serialize_resource_contents(
+                block.resource, include_binary=include_binary, max_binary_chars=max_binary_chars
+            ),
         }
     if isinstance(block, ResourceLink):
         item = {"type": "resource_link", "uri": str(block.uri), "name": block.name}
@@ -214,7 +381,7 @@ def _serialize_structured(value: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     return {
         "truncated": True,
         "original_length": len(encoded),
-        "preview": encoded[:MAX_TEXT_CHARS],
+        "preview": encoded[:MAX_STRUCTURED_PREVIEW_CHARS],
     }, True
 
 
@@ -233,12 +400,16 @@ class UnityBridge:
         connect_timeout: float = DEFAULT_CONNECT_TIMEOUT,
         default_timeout: float = DEFAULT_CALL_TIMEOUT,
         max_read_concurrency: int = DEFAULT_READ_CONCURRENCY,
+        edit_mode_cache_ttl: float = DEFAULT_EDIT_MODE_CACHE_TTL,
+        session_retry_delays: tuple[float, ...] = DEFAULT_SESSION_RETRY_DELAYS,
     ) -> None:
         self.url = validate_unity_url(url)
         self.api_key = api_key
         self.connect_timeout = float(connect_timeout)
         self.default_timeout = float(default_timeout)
         self.max_read_concurrency = max(1, min(MAX_READ_CONCURRENCY, int(max_read_concurrency)))
+        self.edit_mode_cache_ttl = max(0.0, float(edit_mode_cache_ttl))
+        self.session_retry_delays = tuple(max(0.0, float(d)) for d in session_retry_delays)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock: asyncio.Lock | None = None
         self._read_sem: asyncio.Semaphore | None = None
@@ -247,7 +418,45 @@ class UnityBridge:
         self._session: ClientSession | None = None
         self._get_session_id: Any = None
         self._server_info: dict[str, str] | None = None
-        self._tool_names_cache: frozenset[str] | None = None
+        self._tool_catalog: tuple[float, list[Any]] | None = None
+        self._cache_lock = threading.Lock()
+        self._edit_mode_cache: tuple[float, dict[str, Any]] | None = None
+        self._editor_revision = 0
+
+    def editor_revision(self) -> int:
+        with self._cache_lock:
+            return self._editor_revision
+
+    def get_edit_mode_cache(self) -> dict[str, Any] | None:
+        """Return cached Edit Mode metadata if still within TTL, else None."""
+        with self._cache_lock:
+            entry = self._edit_mode_cache
+            if entry is None:
+                return None
+            expires_at, payload = entry
+            if time.monotonic() >= expires_at:
+                self._edit_mode_cache = None
+                return None
+            return dict(payload)
+
+    def set_edit_mode_cache(self, active_scene: str | None = None, *, ttl: float | None = None,
+                            workspace_root: str | None = None) -> None:
+        """Store verified Edit Mode metadata across tool calls with a bounded TTL."""
+        eff_ttl = self.edit_mode_cache_ttl if ttl is None else max(0.0, float(ttl))
+        with self._cache_lock:
+            if eff_ttl <= 0.0:
+                self._edit_mode_cache = None
+                return
+            payload = {"active_scene": active_scene}
+            if workspace_root is not None:
+                payload["workspace_root"] = workspace_root
+            self._edit_mode_cache = (time.monotonic() + eff_ttl, payload)
+
+    def invalidate_edit_mode_cache(self) -> None:
+        """Clear cached Edit Mode state immediately."""
+        with self._cache_lock:
+            self._edit_mode_cache = None
+            self._editor_revision += 1
 
     def _ensure_sync_primitives(self) -> tuple[asyncio.Lock, asyncio.Semaphore]:
         loop = asyncio.get_running_loop()
@@ -260,7 +469,8 @@ class UnityBridge:
             self._session = None
             self._get_session_id = None
             self._server_info = None
-            self._tool_names_cache = None
+            self._tool_catalog = None
+            self.invalidate_edit_mode_cache()
         return self._lock, self._read_sem
 
     def _get_lock(self) -> asyncio.Lock:
@@ -320,7 +530,8 @@ class UnityBridge:
         self._stop_event = None
         self._session = None
         self._get_session_id = None
-        self._tool_names_cache = None
+        self._tool_catalog = None
+        self.invalidate_edit_mode_cache()
         if stop_event is not None:
             stop_event.set()
         if task is not None:
@@ -363,7 +574,10 @@ class UnityBridge:
             raise UnityBridgeError(f"Не удалось инициализировать сессию Unity MCP ({self.url}).")
         return self._session
 
-    async def _run_with_reconnect(self, action: str, operation) -> Any:
+    async def _run_with_reconnect(
+        self, action: str, operation, *, policy: DispatchPolicy = DispatchPolicy.READ,
+        deadline: float | None = None,
+    ) -> Any:
         async with self._get_lock():
             last_error: BaseException | None = None
             for attempt in range(2):
@@ -379,7 +593,16 @@ class UnityBridge:
                     recoverable = _is_recoverable_transport_error(exc)
                     if recoverable:
                         await self._disconnect_locked()
-                        if attempt == 0:
+                        current = asyncio.current_task()
+                        if current is not None and current.cancelling():
+                            # Cleanup can observe the session task's cancellation or our own.
+                            raise asyncio.CancelledError()
+                        remaining = deadline - time.monotonic() if deadline is not None else self.default_timeout
+                        decision = retry_decision(
+                            policy, dispatched=True, reason="transport",
+                            remaining=remaining if attempt == 0 else 0.0,
+                        )
+                        if decision is RetryDecision.RETRY:
                             continue
                     raise UnityBridgeError(_format_error(self.url, action, exc)) from exc
             assert last_error is not None
@@ -412,25 +635,52 @@ class UnityBridge:
         assert last_error is not None
         raise UnityBridgeError(_format_error(self.url, action, last_error)) from last_error
 
-    async def list_tools(self, search: str = "", include_schema: bool = False) -> dict[str, Any]:
+    async def _load_tools(self, session, deadline, *, refresh=False):
+        # Called under the session lock. Different searches and supports_tool
+        # share the same paged response, never an editor state or scene result.
+        if not refresh and self._tool_catalog and self._tool_catalog[0] > time.monotonic():
+            return self._tool_catalog[1]
+        all_tools = []
+        cursor = None
+        for _ in range(MAX_LIST_PAGES):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("list_tools timed out")
+            coro = session.list_tools(cursor=cursor) if cursor else session.list_tools()
+            page = await asyncio.wait_for(coro, timeout=remaining)
+            all_tools.extend(page.tools)
+            cursor = page.nextCursor
+            if not cursor:
+                break
+        self._tool_catalog = (time.monotonic() + TOOL_CATALOG_TTL, all_tools)
+        return all_tools
+
+    async def list_tools(self, search: str = "", include_schema: bool = False, *, refresh: bool = False) -> dict[str, Any]:
         needle = search.strip().casefold()
+        deadline = time.monotonic() + self.default_timeout
 
         async def _fetch(session: ClientSession) -> dict[str, Any]:
-            all_tools = []
-            cursor: str | None = None
-            for _ in range(MAX_LIST_PAGES):
-                page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
-                all_tools.extend(page.tools)
-                cursor = page.nextCursor
-                if not cursor:
-                    break
-            self._tool_names_cache = frozenset(tool.name for tool in all_tools)
-            filtered = [
-                tool for tool in all_tools
-                if not needle
-                or needle in tool.name.casefold()
-                or needle in (tool.description or "").casefold()
-            ]
+            all_tools = await self._load_tools(session, deadline, refresh=refresh or not needle)
+            if needle:
+                ranked: list[tuple[int, int, Any]] = []
+                for idx, tool in enumerate(all_tools):
+                    name_cf = tool.name.casefold()
+                    desc_cf = (tool.description or "").casefold()
+                    if name_cf == needle:
+                        rank = 0
+                    elif name_cf.startswith(needle):
+                        rank = 1
+                    elif needle in name_cf:
+                        rank = 2
+                    elif needle in desc_cf:
+                        rank = 3
+                    else:
+                        continue
+                    ranked.append((rank, idx, tool))
+                ranked.sort(key=lambda item: (item[0], item[1]))
+                filtered = [item[2] for item in ranked]
+            else:
+                filtered = list(all_tools)
             emit_schema = include_schema or (bool(needle) and len(filtered) <= 5)
             items = []
             for tool in filtered:
@@ -439,7 +689,7 @@ class UnityBridge:
                     desc = desc[:COMPACT_DESCRIPTION_CHARS - 1].rstrip() + "…"
                 entry: dict[str, Any] = {"name": tool.name, "description": desc}
                 if emit_schema:
-                    entry["input_schema"] = tool.inputSchema
+                    entry["input_schema"] = deepcopy(tool.inputSchema)
                 items.append(entry)
             payload: dict[str, Any] = {
                 "url": self.url,
@@ -461,28 +711,17 @@ class UnityBridge:
         target = (name or "").strip()
         if not target:
             return False
-        cached = self._tool_names_cache
-        if cached is not None:
-            return target in cached
+        deadline = time.monotonic() + self.default_timeout
 
         async def _fetch_names(session: ClientSession) -> bool:
-            if self._tool_names_cache is not None:
-                return target in self._tool_names_cache
-            names: set[str] = set()
-            cursor: str | None = None
-            for _ in range(MAX_LIST_PAGES):
-                page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
-                for tool in page.tools:
-                    names.add(tool.name)
-                cursor = page.nextCursor
-                if not cursor:
-                    break
-            self._tool_names_cache = frozenset(names)
-            return target in self._tool_names_cache
+            tools = await self._load_tools(session, deadline)
+            return any(tool.name == target for tool in tools)
 
         return await self._run_with_reconnect(f"supports_tool({target})", _fetch_names)
 
     async def list_resources(self) -> dict[str, Any]:
+        deadline = time.monotonic() + self.default_timeout
+
         async def _fetch(session: ClientSession) -> dict[str, Any]:
             resources_out = []
             templates_out = []
@@ -490,7 +729,11 @@ class UnityBridge:
             try:
                 cursor: str | None = None
                 for _ in range(MAX_LIST_PAGES):
-                    page = await session.list_resources(cursor=cursor) if cursor else await session.list_resources()
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("list_resources timed out")
+                    coro = session.list_resources(cursor=cursor) if cursor else session.list_resources()
+                    page = await asyncio.wait_for(coro, timeout=remaining)
                     for res in page.resources:
                         entry: dict[str, Any] = {"uri": str(res.uri), "name": res.name}
                         if res.description:
@@ -508,11 +751,15 @@ class UnityBridge:
             try:
                 cursor = None
                 for _ in range(MAX_LIST_PAGES):
-                    page = (
-                        await session.list_resource_templates(cursor=cursor)
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("list_resource_templates timed out")
+                    coro = (
+                        session.list_resource_templates(cursor=cursor)
                         if cursor
-                        else await session.list_resource_templates()
+                        else session.list_resource_templates()
                     )
+                    page = await asyncio.wait_for(coro, timeout=remaining)
                     for tpl in page.resourceTemplates:
                         entry = {"uri_template": tpl.uriTemplate, "name": tpl.name}
                         if tpl.description:
@@ -548,8 +795,13 @@ class UnityBridge:
         except Exception as exc:
             raise UnityBridgeError(f"Некорректный URI ресурса Unity MCP: {cleaned}") from exc
 
+        deadline = time.monotonic() + self.default_timeout
+
         async def _fetch(session: ClientSession) -> dict[str, Any]:
-            result = await session.read_resource(parsed_uri)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"read_resource({cleaned}) timed out")
+            result = await asyncio.wait_for(session.read_resource(parsed_uri), timeout=remaining)
             return {
                 "url": self.url,
                 "uri": cleaned,
@@ -558,8 +810,24 @@ class UnityBridge:
                     for item in result.contents
                 ],
             }
-
-        return await self._run_read_with_reconnect(f"read_resource({cleaned})", _fetch)
+        delays = self.session_retry_delays
+        for attempt in range(len(delays) + 1):
+            try:
+                payload = await self._run_read_with_reconnect(f"read_resource({cleaned})", _fetch)
+            except UnityBridgeError as exc:
+                if attempt < len(delays) and _is_session_not_ready_text(str(exc)):
+                    remaining = deadline - time.monotonic()
+                    if remaining > 0.1:
+                        await asyncio.sleep(min(delays[attempt], max(0.0, remaining - 0.05)))
+                        continue
+                raise
+            if attempt < len(delays) and _payload_is_session_not_ready(payload):
+                remaining = deadline - time.monotonic()
+                if remaining > 0.1:
+                    await asyncio.sleep(min(delays[attempt], max(0.0, remaining - 0.05)))
+                    continue
+            return payload
+        return payload
 
     async def read_resources(
         self,
@@ -619,6 +887,8 @@ class UnityBridge:
         *,
         timeout: float = DEFAULT_CALL_TIMEOUT,
         include_binary: bool = False,
+        max_binary_chars: int = MAX_BINARY_CHARS,
+        _edit_ticket: tuple[int, float, Callable[[], bool]] | None = None,
     ) -> dict[str, Any]:
         tool_name = name.strip()
         if not tool_name:
@@ -626,16 +896,45 @@ class UnityBridge:
         call_timeout = float(timeout)
         if not 1.0 <= call_timeout <= MAX_CALL_TIMEOUT:
             raise UnityBridgeError(f"Таймаут должен быть от 1 до {int(MAX_CALL_TIMEOUT)} секунд.")
-        call_args = arguments if arguments is not None else {}
+        deadline = time.monotonic() + call_timeout
+        # The queued request must be the same object graph we classified.
+        call_args = deepcopy(arguments) if arguments is not None else {}
+        policy = classify_dispatch(tool_name, call_args)
+        delays = self.session_retry_delays
+        invalidates_edit_mode = _tool_invalidates_edit_mode_cache(tool_name, call_args)
+        dispatched = False
 
         async def _invoke(session: ClientSession) -> dict[str, Any]:
+            nonlocal dispatched
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise asyncio.CancelledError()
+            if _edit_ticket is not None:
+                revision, observed, permitted = _edit_ticket
+                # Local checks only: no editor RPC, capture or project lock
+                # carried over an await. A queued stop needs the same proof as C#.
+                try:
+                    allowed = permitted() is True
+                except Exception:
+                    allowed = False
+                if not allowed or self.editor_revision() != revision or not 0 <= time.monotonic() - observed < 10.0:
+                    raise UnityBridgeError(
+                        "Unity context changed before dispatch.", code="UNITY_CONTEXT_MISMATCH",
+                        dispatched=False, retry="inspect_first",
+                    )
+            remaining_timeout = deadline - time.monotonic()
+            if remaining_timeout <= 0:
+                raise TimeoutError("Unity call budget expired before dispatch")
+            dispatched = True  # An SDK call may reach the editor even if its response is lost.
             result = await session.call_tool(
                 tool_name,
                 call_args,
-                read_timeout_seconds=timedelta(seconds=call_timeout),
+                read_timeout_seconds=timedelta(seconds=remaining_timeout),
             )
             blocks = [
-                _serialize_content_block(block, include_binary=include_binary)
+                _serialize_content_block(
+                    block, include_binary=include_binary, max_binary_chars=max_binary_chars
+                )
                 for block in result.content
             ]
             structured: dict[str, Any] | None = None
@@ -645,13 +944,21 @@ class UnityBridge:
 
             if result.isError:
                 text_parts = [b["text"] for b in blocks if b.get("type") == "text" and b.get("text")]
-                if text_parts:
+                # A generic display block must not hide a transient structured error.
+                if isinstance(result.structuredContent, dict) and _dict_indicates_session_not_ready(
+                    {**result.structuredContent, "isError": True}
+                ):
+                    detail = "Unity session not ready"
+                elif text_parts:
                     detail = "\n".join(text_parts)
                 elif structured is not None:
                     detail = json.dumps(structured, ensure_ascii=False)
                 else:
                     detail = "upstream tool returned isError=True"
-                raise UnityBridgeError(f"Unity MCP tool '{tool_name}' failed: {detail}")
+                raise UnityBridgeError(
+                    f"Unity MCP tool '{tool_name}' failed: {detail}",
+                    code="UNITY_OPERATION_FAILED", dispatched=True, retry="after_fix",
+                )
 
             payload: dict[str, Any] = {
                 "tool": tool_name,
@@ -666,7 +973,77 @@ class UnityBridge:
                 payload["session_id"] = session_id
             return payload
 
-        return await self._run_with_reconnect(f"call_tool({tool_name})", _invoke)
+        try:
+            for attempt in range(len(delays) + 1):
+                error: UnityBridgeError | TimeoutError | None = None
+                payload = None
+                try:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("Unity call budget expired")
+                    async with asyncio.timeout(remaining):
+                        payload = await self._run_with_reconnect(
+                            f"call_tool({tool_name})", _invoke, policy=policy, deadline=deadline,
+                        )
+                except asyncio.CancelledError:
+                    # Never convert task cancellation to a response or another attempt.
+                    if dispatched:
+                        invalidates_edit_mode = True
+                        self._tool_catalog = None
+                    raise
+                except (UnityBridgeError, TimeoutError) as exc:
+                    if not dispatched and getattr(exc, "code", None) == "UNITY_CONTEXT_MISMATCH":
+                        raise
+                    error = exc
+                    if _is_session_not_ready_text(str(exc)):
+                        reason = "not_ready"
+                    elif getattr(exc, "code", None) == "UNITY_OPERATION_FAILED":
+                        raise  # An ordinary, confirmed tool failure is not a transient.
+                    else:
+                        reason = "failure"  # Recoverable transport already used its own budget.
+                else:
+                    if not _payload_is_session_not_ready(payload):
+                        return payload
+                    reason = "not_ready"
+
+                remaining = deadline - time.monotonic()
+                decision = retry_decision(
+                    policy, dispatched=dispatched, reason=reason,
+                    remaining=remaining if attempt < len(delays) else 0.0,
+                )
+                if reason == "not_ready" or decision is RetryDecision.OUTCOME_UNKNOWN:
+                    invalidates_edit_mode = True
+                    self._tool_catalog = None
+                if decision is RetryDecision.RETRY:
+                    await asyncio.sleep(min(delays[attempt], remaining))
+                    continue
+                if decision is RetryDecision.OUTCOME_UNKNOWN:
+                    raise UnityBridgeError(
+                        f"Unity MCP {tool_name}: outcome unknown. The edit may have run. "
+                        "Inspect the scene before retrying.",
+                        code=decision.value, dispatched=True, retry="inspect_first",
+                    ) from error
+                if payload is not None:
+                    # Preserve the legacy logical result and report exhaustion out of band.
+                    outcomes.record("unity", state="failed", issue=outcomes.Issue(
+                        decision.value, "dispatch", "error", "safe_read",
+                        "Unity read did not recover in budget.", dispatched=dispatched,
+                    ))
+                    return payload
+                raise UnityBridgeError(
+                    str(error) or f"Unity MCP {tool_name}: timed out",
+                    code=decision.value, dispatched=dispatched,
+                    retry="safe_read" if policy.replay_safe else "after_fix",
+                ) from error
+        finally:
+            commands = call_args.get("commands") if isinstance(call_args, dict) else None
+            if tool_name == "manage_tools" or (
+                tool_name == "batch_execute" and isinstance(commands, (list, tuple))
+                and any(isinstance(cmd, dict) and cmd.get("tool") == "manage_tools" for cmd in commands)
+            ):
+                self._tool_catalog = None
+            if invalidates_edit_mode:
+                self.invalidate_edit_mode_cache()
 
     async def close(self) -> None:
         if self._lock is None or self._loop is None:

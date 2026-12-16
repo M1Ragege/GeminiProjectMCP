@@ -9,6 +9,7 @@ param(
     [switch]$DiagnosticMode,
     [switch]$HttpAudit,
     [string]$UnityMcpUrl,
+    [string]$BlenderMcpAddr,
     [switch]$NotifySound,
     [Parameter(DontShow = $true)]
     [int]$NotifyIdle,
@@ -78,6 +79,10 @@ if ($HttpAudit) {
 
 if ($UnityMcpUrl) {
     $serverArgs += @('--unity-mcp-url', $UnityMcpUrl)
+}
+
+if ($BlenderMcpAddr) {
+    $serverArgs += @('--blender-mcp-addr', $BlenderMcpAddr)
 }
 
 if ($NotifySound) {

@@ -46,30 +46,24 @@ class SoundNotifyUnitTests(unittest.TestCase):
         # Cached identity check
         self.assertIs(build_wav_bytes("ok", "chime"), build_wav_bytes("ok", "chime"))
 
-    def test_notify_now_plays_immediately(self):
-        played: list[tuple[str, str]] = []
-
-        def fake_play(kind: str, style: str) -> None:
-            played.append((kind, style))
-
-        notifier = CompletionNotifier(enabled=True, style="chime", play_fn=fake_play)
-        info = notifier.notify_now("ok", "all done")
-
-        self.assertTrue(info["notified"])
-        self.assertEqual(info["message"], "all done")
-        self.assertEqual(played, [("ok", "chime")])
-
-    def test_disabled_notifier_is_silent_noop(self):
-        played: list[tuple[str, str]] = []
-        notifier = CompletionNotifier(
-            enabled=False,
-            style="chime",
-            play_fn=lambda k, s: played.append((k, s)),
+    def test_notify_now_plays_immediately_only_when_enabled(self):
+        cases = (
+            (True, "all done", [("ok", "chime")]),
+            (False, "quiet", []),
         )
-        res = notifier.notify_now("ok", "quiet")
-        self.assertFalse(res["notified"])
-        self.assertFalse(res["enabled"])
-        self.assertEqual(played, [])
+        for enabled, message, expected_plays in cases:
+            with self.subTest(enabled=enabled):
+                played = []
+                notifier = CompletionNotifier(
+                    enabled=enabled,
+                    style="chime",
+                    play_fn=lambda kind, style: played.append((kind, style)),
+                )
+                info = notifier.notify_now("ok", message)
+                self.assertIs(info["enabled"], enabled)
+                self.assertIs(info["notified"], enabled)
+                self.assertEqual(info["message"], message)
+                self.assertEqual(played, expected_plays)
 
     def test_direct_mcp_tool_plays_only_when_ai_reports_completion(self):
         played = []

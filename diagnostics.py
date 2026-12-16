@@ -389,6 +389,9 @@ class ProjectRegistry:
             item: dict[str, Any] = {"name": entry.name, "root": str(entry.root)}
             if alias:
                 item["alias"] = alias
+            scope_fields = entry.workspace.active_scope().describe_fields()
+            if scope_fields:
+                item.update(scope_fields)
             if entry.temporary:
                 item["read_only"] = True
                 item["temporary"] = True

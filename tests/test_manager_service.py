@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 if os.name == "nt":
     from manager_service import (
+        CODEX_RELAY,
         DEFAULT_UNITY_MCP_URL,
         HISTORY_LIMIT,
         Listener,
@@ -545,3 +546,95 @@ class ManagerDiffAndUiPrefsTests(unittest.TestCase):
                 status = manager.status(settings)
             self.assertEqual(status.linked_accounts, 2)
             self.assertTrue(status.paired)
+            self.assertEqual(status.codex_connections, 0)
+
+    def test_codex_counts_live_adapters_once_and_only_for_this_server(self):
+        manager = Manager()
+        listener = Listener(300, 299, "20261215", Settings((), "https://pc.example/mcp"))
+        command = subprocess.list2cmdline(["python.exe", "-X", "utf8", "-B", str(CODEX_RELAY)])
+        rows = [
+            (100, command),
+            (101, command),  # Python spawned by the venv redirector
+            (100, command),  # second independent adapter in the same Codex client
+            (200, subprocess.list2cmdline(["python.exe", "-B", str(CODEX_RELAY)])),
+            (200, subprocess.list2cmdline(["python.exe", "-B", str(CODEX_RELAY.parent / "other" / CODEX_RELAY.name)])),
+            (200, subprocess.list2cmdline(["python.exe", "-c", "print(1)", str(CODEX_RELAY)])),
+            (200, None),
+        ]
+        with (
+            patch("manager_service.load_channel", return_value=(43210, manager.port, "local-test-key")),
+            patch("manager_service.wmi", side_effect=[[("127.0.0.1",)], [(100,), (200,)], rows]) as probe,
+        ):
+            self.assertEqual(manager._codex_connections(listener), 3)
+        query = probe.call_args_list[0].args[1]
+        self.assertIn("LocalPort = 43210", query)
+        self.assertIn("OwningProcess = 300", query)
+
+    def test_codex_missing_stale_and_unreadable_channel(self):
+        manager = Manager()
+        listener = Listener(300, 299, "20261215", Settings((), "https://pc.example/mcp"))
+        with patch("manager_service.load_channel") as load, patch("manager_service.wmi") as probe:
+            for endpoint in (None, (43210, manager.port + 1, "key")):
+                load.return_value = endpoint
+                self.assertEqual(manager._codex_connections(listener), 0)
+            probe.assert_not_called()
+            load.return_value = (43210, manager.port, "key")
+            probe.return_value = []
+            self.assertEqual(manager._codex_connections(listener), 0)
+            probe.side_effect = OSError("WMI unavailable")
+            self.assertIsNone(manager._codex_connections(listener))
+            load.side_effect = ValueError("bad channel")
+            self.assertIsNone(manager._codex_connections(listener))
+
+    def test_listener_settings_accepts_unity_mcp_api_key_and_stop_handles_pywintypes_error(self):
+        import pywintypes
+        from activity_log import ActivityLogger, read_inflight
+        from manager_service import Listener, ManagerError, SERVER
+
+        with TemporaryDirectory(prefix="manager-stop-key-") as profile:
+            manager = Manager(profile=profile)
+            target = Settings(
+                (str(Path(profile).resolve()),),
+                "https://pc.example/mcp",
+                unity_url="http://127.0.0.1:8080/mcp",
+            )
+            argv = [
+                "python.exe",
+                "-B",
+                str(SERVER),
+                "--port",
+                str(manager.port),
+                "--public-url",
+                target.url,
+                "--root",
+                target.roots[0],
+                "--unity-mcp-url",
+                target.unity_url,
+                "--unity-mcp-api-key",
+                "secret-api-key",
+            ]
+            with patch("manager_service.win32api.CommandLineToArgv", return_value=argv):
+                parsed_settings, _ = manager._listener_settings("python.exe ...")
+            self.assertEqual(parsed_settings, target)
+
+            # If OpenProcess raises pywintypes.error and process is already gone, stop() exits cleanly & clears inflight
+            logger = ActivityLogger(manager.activity_log_path)
+            logger.server_pid = 43210
+            logger.begin_inflight(tool="run_code", args={"code": "x=1"})
+            self.assertEqual(len(read_inflight(manager.activity_log_path)), 1)
+
+            listener = Listener(43210, 1, "20261201", target, None)
+            with (
+                patch("manager_service.win32api.OpenProcess", side_effect=pywintypes.error(87, "OpenProcess", "invalid param")),
+                patch.object(manager, "listener", return_value=None),
+            ):
+                manager.stop(listener)
+            self.assertEqual(read_inflight(manager.activity_log_path), [])
+
+            # If OpenProcess raises pywintypes.error while listener is still active, stop() raises ManagerError
+            with (
+                patch("manager_service.win32api.OpenProcess", side_effect=pywintypes.error(5, "OpenProcess", "access denied")),
+                patch.object(manager, "listener", return_value=listener),
+            ):
+                with self.assertRaises(ManagerError):
+                    manager.stop(listener)
