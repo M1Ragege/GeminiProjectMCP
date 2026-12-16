@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
 
 
-VERSION = "1.2.1"
+VERSION = "1.3.1"
 RELEASES_URL = "https://github.com/M1Ragege/GeminiProjectMCP/releases"
 RELEASE_URL_PATTERN = re.compile(re.escape(RELEASES_URL) + r"/tag/v?(\d{1,6}\.\d{1,6}\.\d{1,6})")
 ATOM = "{http://www.w3.org/2005/Atom}"

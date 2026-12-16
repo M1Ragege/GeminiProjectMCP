@@ -510,7 +510,7 @@ class DiagnosticStdioCliTests(unittest.IsolatedAsyncioTestCase):
             async with ClientSession(incoming, outgoing) as client:
                 await client.initialize()
                 names = {item.name for item in (await client.list_tools()).tools}
-                self.assertEqual(names, {"workspace_info", "run_code"})
+                self.assertEqual(names, {"workspace_info", "view_image", "run_code"})
                 info = _output(await client.call_tool("workspace_info"))
                 self.assertTrue(info["diagnostic_mode"])
                 self.assertTrue(info["code_mode"])

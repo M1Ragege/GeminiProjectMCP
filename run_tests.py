@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import ctypes
 from dataclasses import dataclass
 import io
@@ -10,7 +11,9 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import threading
 import time
 import traceback
 from typing import Any, Callable, TextIO
@@ -21,19 +24,67 @@ APP_DIR = Path(__file__).resolve().parent
 TESTS_DIR = APP_DIR / "tests"
 
 MODULE_TITLES: dict[str, str] = {
-    "test_code_mode": "Code Mode, поиск и чтение файлов",
+    "test_code_mode": "Code Mode и песочница AST",
+    "test_workspace_search": "Workspace, поиск и ripgrep",
+    "test_code_nav": "Навигация по коду и синтаксис",
     "test_activity_log": "Логи ИИ и телеметрия",
     "test_sound_notify": "Звуковые уведомления",
     "test_unity_bridge": "Мост Unity MCP",
+    "test_unity_index": "Индекс Unity GUID и ссылок",
+    "test_project_scopes": "Область работы: сцены Unity и скрытые папки",
+    "test_blender_bridge": "Мост Blender MCP",
+    "test_visual_workflow": "Снимки и перенос FBX в Unity",
     "test_diagnostics": "Диагностика ПК и секреты",
     "test_manager_service": "Менеджер Windows и настройки",
     "test_launcher_server": "Веб-панель и API лаунчера",
+    "test_launcher_updates": "Проверка обновлений лаунчера",
     "test_stdio": "MCP-сервер (stdio)",
     "test_gemini_http": "HTTPS-транспорт и OAuth",
+    "test_oauth_state": "Хранилище OAuth (DPAPI)",
     "test_run_tests": "Раннер юнит-тестов",
 }
 
 MODULE_ORDER: tuple[str, ...] = tuple(MODULE_TITLES.keys())
+
+# Estimated module runtime weights (seconds) for longest-first parallel scheduling;
+# unlisted/custom modules fall back to test count.
+MODULE_RUNTIME_WEIGHTS: dict[str, float] = {
+    "test_unity_bridge": 25.0,
+    "test_stdio": 11.0,
+    "test_launcher_server": 8.6,
+    "test_code_mode": 4.2,
+    "test_diagnostics": 2.1,
+    "test_project_scopes": 0.9,
+    "test_blender_bridge": 1.0,
+    "test_workspace_search": 0.9,
+    "test_manager_service": 0.4,
+    "test_run_tests": 0.4,
+    "test_activity_log": 0.4,
+    "test_gemini_http": 0.3,
+    "test_code_nav": 0.2,
+    "test_sound_notify": 0.1,
+    "test_unity_index": 0.1,
+    "test_oauth_state": 0.05,
+    "test_launcher_updates": 0.02,
+}
+
+
+def _order_parallel_items(
+    mod_items: list[tuple[str, str, int]],
+    *,
+    runtime_weights: dict[str, float] | None = None,
+) -> list[tuple[str, str, int]]:
+    """Order test modules longest-first so heavy suites start early in parallel runs."""
+    weights = MODULE_RUNTIME_WEIGHTS if runtime_weights is None else runtime_weights
+    order_index = {item[0]: idx for idx, item in enumerate(mod_items)}
+    return sorted(
+        mod_items,
+        key=lambda item: (
+            -float(weights.get(item[0], float(item[2]))),
+            -int(item[2]),
+            order_index.get(item[0], 0),
+        ),
+    )
 
 
 def _enable_windows_ansi() -> bool:
@@ -149,13 +200,34 @@ def _short_test_name(test: unittest.TestCase) -> str:
         return str(test)
 
 
+MAX_FAILURE_REASON_CHARS = 1200
+MAX_FAILURE_TRACEBACK_CHARS = 4000
+
+
+def _cap_failure_reason(text: str, limit: int = MAX_FAILURE_REASON_CHARS) -> str:
+    s = str(text or "")
+    if len(s) <= limit:
+        return s
+    return s[: max(1, limit - 3)] + "..."
+
+
+def _cap_failure_traceback(text: str, limit: int = MAX_FAILURE_TRACEBACK_CHARS) -> str:
+    s = str(text or "")
+    if len(s) <= limit:
+        return s
+    head_len = min(3200, max(200, int(limit * 0.78)))
+    tail_len = max(120, limit - head_len - 64)
+    omitted = len(s) - head_len - tail_len
+    return f"{s[:head_len]}\n... [traceback truncated: +{omitted} chars] ...\n{s[-tail_len:]}"
+
+
 def _extract_failure_details(
     err: tuple[Any, Any, Any],
     *,
     app_dir: Path = APP_DIR,
 ) -> tuple[str, str, list[str], str]:
     exc_type, exc_val, exc_tb = err
-    full_tb = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+    full_tb = _cap_failure_traceback("".join(traceback.format_exception(exc_type, exc_val, exc_tb)))
     exc_name = getattr(exc_type, "__name__", str(exc_type))
     val_lines = [ln.strip() for ln in str(exc_val).splitlines() if ln.strip()]
     if val_lines:
@@ -227,6 +299,7 @@ def _discover_grouped_suites(
     patterns: list[str],
     *,
     app_dir: Path = APP_DIR,
+    only_module: str | None = None,
 ) -> list[tuple[str, str, unittest.TestSuite]]:
     if str(app_dir) not in sys.path:
         sys.path.insert(0, str(app_dir))
@@ -245,9 +318,156 @@ def _discover_grouped_suites(
             grouped[mod] = bucket
         bucket.addTest(sub)
 
+    if only_module:
+        grouped = {m: s for m, s in grouped.items() if m == only_module}
     order_map = {name: idx for idx, name in enumerate(MODULE_ORDER)}
     sorted_mods = sorted(grouped.keys(), key=lambda m: (order_map.get(m, 999), m))
     return [(mod, _title_for_module(mod), grouped[mod]) for mod in sorted_mods]
+
+
+def _run_module_subprocess(
+    mod: str,
+    title: str,
+    planned: int,
+    *,
+    tests_dir: Path,
+    app_dir: Path,
+    patterns: list[str],
+    full_tb: bool,
+    buffer_output: bool,
+) -> tuple[GroupSummary, list[FailureRecord], list[tuple[str, TestOutcome]]]:
+    """Run a single test module in an isolated Python subprocess and deserialize its JSON report."""
+    cmd = [
+        sys.executable,
+        "-X",
+        "utf8",
+        "-B",
+        str(Path(__file__).resolve()),
+        "--json",
+        "--tests-dir",
+        str(tests_dir),
+        "--app-dir",
+        str(app_dir),
+        "--module",
+        mod,
+    ]
+    if full_tb:
+        cmd.append("--full-tb")
+    if not buffer_output:
+        cmd.append("--no-buffer")
+    for pat in patterns:
+        cmd.extend(["-k", pat])
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    t0 = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=creationflags,
+        )
+    except OSError as exc:
+        elapsed = time.perf_counter() - t0
+        rec = FailureRecord(
+            module=mod,
+            group_title=title,
+            test_name=f"{mod} (subprocess)",
+            test_id=mod,
+            kind="error",
+            reason=f"OSError: {exc}",
+            location="",
+            project_frames=[],
+            full_traceback="",
+        )
+        summary = GroupSummary(
+            module=mod,
+            title=title,
+            total=max(1, planned),
+            passed=0,
+            failed=0,
+            errors=1,
+            skipped=0,
+            duration_s=elapsed,
+            outcomes=[],
+        )
+        return summary, [rec], []
+
+    elapsed = time.perf_counter() - t0
+    raw_out = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw_out)
+    except (ValueError, TypeError):
+        err_detail = (proc.stderr or raw_out or f"exit code {proc.returncode}").strip()[:300]
+        rec = FailureRecord(
+            module=mod,
+            group_title=title,
+            test_name=f"{mod} (subprocess)",
+            test_id=mod,
+            kind="error",
+            reason=f"Subprocess returned invalid JSON (rc={proc.returncode}): {err_detail}",
+            location="",
+            project_frames=[],
+            full_traceback=(proc.stderr or "")[:4000],
+        )
+        summary = GroupSummary(
+            module=mod,
+            title=title,
+            total=max(1, planned),
+            passed=0,
+            failed=0,
+            errors=1,
+            skipped=0,
+            duration_s=elapsed,
+            outcomes=[],
+        )
+        return summary, [rec], []
+
+    groups_data = payload.get("groups") or []
+    g_data = groups_data[0] if groups_data else {}
+    outcomes: list[TestOutcome] = []
+    for oc in g_data.get("outcomes") or []:
+        t_name = str(oc.get("test_name") or oc.get("name") or "")
+        outcomes.append(
+            TestOutcome(
+                test_name=t_name,
+                test_id=str(oc.get("test_id") or f"{mod}.{t_name}"),
+                status=str(oc.get("status") or "ok"),
+                duration_ms=float(oc.get("duration_ms") or 0.0),
+                skip_reason=str(oc.get("skip_reason") or oc.get("detail") or ""),
+            )
+        )
+    summary = GroupSummary(
+        module=mod,
+        title=str(g_data.get("title") or title),
+        total=int(g_data.get("total") or payload.get("total") or 0),
+        passed=int(g_data.get("passed") or payload.get("passed") or 0),
+        failed=int(g_data.get("failed") or payload.get("failed") or 0),
+        errors=int(g_data.get("errors") or payload.get("errors") or 0),
+        skipped=int(g_data.get("skipped") or payload.get("skipped") or 0),
+        duration_s=float(g_data.get("duration_s") or payload.get("duration_s") or elapsed),
+        outcomes=outcomes,
+    )
+    failures: list[FailureRecord] = []
+    for f_item in payload.get("failures") or []:
+        failures.append(
+            FailureRecord(
+                module=str(f_item.get("module") or mod),
+                group_title=str(f_item.get("group_title") or title),
+                test_name=str(f_item.get("test_name") or ""),
+                test_id=str(f_item.get("test_name") or ""),
+                kind=str(f_item.get("kind") or "fail"),
+                reason=str(f_item.get("reason") or ""),
+                location=str(f_item.get("location") or ""),
+                project_frames=list(f_item.get("project_frames") or []),
+                full_traceback=str(f_item.get("full_traceback") or ""),
+                captured_err=str(f_item.get("captured_err") or ""),
+            )
+        )
+    return summary, failures, [(summary.title, oc) for oc in outcomes]
 
 
 def _serialize_failure(rec: FailureRecord) -> dict[str, Any]:
@@ -256,10 +476,10 @@ def _serialize_failure(rec: FailureRecord) -> dict[str, Any]:
         "group_title": rec.group_title,
         "test_name": rec.test_name,
         "kind": rec.kind,
-        "reason": rec.reason,
+        "reason": _cap_failure_reason(rec.reason),
         "location": rec.location,
         "project_frames": list(rec.project_frames),
-        "full_traceback": rec.full_traceback,
+        "full_traceback": _cap_failure_traceback(rec.full_traceback),
         "captured_err": rec.captured_err,
     }
 
@@ -498,6 +718,8 @@ def run_suite(
     show_slow: bool = False,
     buffer_output: bool = True,
     play_sound_on_finish: bool = False,
+    parallel: int = 1,
+    only_module: str | None = None,
     stream: TextIO | None = None,
     app_dir: Path | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
@@ -507,8 +729,11 @@ def run_suite(
     out = stream if stream is not None else sys.stdout
     pal = _Palette(use_color)
     patterns = list(patterns or [])
+    workers = max(1, int(parallel or 1))
 
-    groups = _discover_grouped_suites(resolved_tests_dir, patterns, app_dir=resolved_app_dir)
+    groups = _discover_grouped_suites(
+        resolved_tests_dir, patterns, app_dir=resolved_app_dir, only_module=only_module
+    )
     total_planned = sum(s.countTestCases() for _, _, s in groups)
     if on_event is not None:
         on_event({
@@ -536,10 +761,12 @@ def run_suite(
             "failures": [],
         }
 
+    use_parallel = workers > 1 and len(groups) > 1 and not failfast and not verbose and only_module is None
     filter_note = f" · фильтр: {', '.join(patterns)}" if patterns else ""
+    par_note = f" · параллельно ×{min(workers, len(groups))}" if use_parallel else ""
     out.write(
         pal.bold(
-            f"Project Files MCP — проверка ({len(groups)} модулей, {total_planned} {_plural_tests(total_planned)}{filter_note})\n"
+            f"Project Files MCP — проверка ({len(groups)} модулей, {total_planned} {_plural_tests(total_planned)}{filter_note}{par_note})\n"
         )
     )
     out.write(pal.dim("─" * 74) + "\n")
@@ -551,7 +778,78 @@ def run_suite(
     all_outcomes: list[tuple[str, TestOutcome]] = []
     interrupted = False
 
-    for mod, title, suite in groups:
+    def _print_group_line(summary: GroupSummary) -> None:
+        problems = summary.failed + summary.errors
+        if problems == 0:
+            badge = pal.green("[  ОК  ]")
+            counts_plain = f"{summary.passed}/{summary.total}"
+            if summary.skipped:
+                counts_plain += f" (проп. {summary.skipped})"
+            counts_col = f"{counts_plain:<22}"
+            counts_verbose = counts_plain
+        else:
+            badge = pal.red("[ СБОЙ ]")
+            counts_plain = f"{summary.passed}/{summary.total} · упало {problems}"
+            counts_col = pal.red(f"{counts_plain:<22}")
+            counts_verbose = pal.red(counts_plain)
+        dur_txt = pal.dim(f"{_format_duration(summary.duration_s):>8}")
+        if not verbose:
+            out.write(f"  {badge}  {summary.title:<36} {counts_col} {dur_txt}\n")
+        else:
+            out.write(f"  {badge}  Итого по модулю: {counts_verbose} ({_format_duration(summary.duration_s)})\n")
+        out.flush()
+
+    if use_parallel:
+        ev_lock = threading.Lock()
+        results_by_mod: dict[str, tuple[GroupSummary, list[FailureRecord], list[tuple[str, TestOutcome]]]] = {}
+
+        def _worker(mod_item: tuple[str, str, int]) -> tuple[str, GroupSummary, list[FailureRecord], list[tuple[str, TestOutcome]]]:
+            m_name, m_title, m_planned = mod_item
+            summary, fails, outcomes = _run_module_subprocess(
+                m_name,
+                m_title,
+                m_planned,
+                tests_dir=resolved_tests_dir,
+                app_dir=resolved_app_dir,
+                patterns=patterns,
+                full_tb=full_tb,
+                buffer_output=buffer_output,
+            )
+            if on_event is not None:
+                ev_payload: dict[str, Any] = {"event": "group_done", "group": _serialize_group(summary)}
+                if fails:
+                    ev_payload["failures"] = [_serialize_failure(rec) for rec in fails]
+                with ev_lock:
+                    on_event(ev_payload)
+            return m_name, summary, fails, outcomes
+
+        mod_items = _order_parallel_items(
+            [(mod, title, suite.countTestCases()) for mod, title, suite in groups]
+        )
+        try:
+            with ThreadPoolExecutor(max_workers=min(workers, len(mod_items))) as pool:
+                futs = []
+                for item in mod_items:
+                    if on_event is not None:
+                        with ev_lock:
+                            on_event({"event": "group_start", "module": item[0], "title": item[1], "planned": item[2]})
+                    futs.append(pool.submit(_worker, item))
+                for fut in as_completed(futs):
+                    m_name, summary, fails, outcomes = fut.result()
+                    results_by_mod[m_name] = (summary, fails, outcomes)
+                    _print_group_line(summary)
+        except KeyboardInterrupt:
+            interrupted = True
+
+        for mod, _title, _suite in groups:
+            packed = results_by_mod.get(mod)
+            if packed is not None:
+                summary, fails, outcomes = packed
+                summaries.append(summary)
+                all_failures.extend(fails)
+                all_outcomes.extend(outcomes)
+
+    for mod, title, suite in ([] if use_parallel else groups):
         if on_event is not None:
             on_event({
                 "event": "group_start",
@@ -760,6 +1058,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Отключить цветной вывод ANSI.")
     parser.add_argument("--sound", action="store_true",
                         help="Воспроизвести звуковой сигнал по завершении прогона.")
+    parser.add_argument("-j", "--parallel", nargs="?", const=4, default=1, type=int, metavar="N",
+                        help="Запускать тестовые модули параллельно в N процессах (по умолчанию 4 при --parallel).")
+    parser.add_argument("--tests-dir", dest="tests_dir", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--app-dir", dest="app_dir", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--module", dest="only_module", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--json", dest="json_output", action="store_true",
                         help="Вывести структурированный JSON-отчёт в stdout (для лаунчера и автоматизации).")
     parser.add_argument("--json-stream", dest="json_stream", action="store_true",
@@ -767,6 +1070,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     all_filters = [*args.filters, *args.extra_filters]
+    eff_tests_dir = Path(args.tests_dir) if args.tests_dir else None
+    eff_app_dir = Path(args.app_dir) if args.app_dir else None
+    eff_parallel = max(1, int(args.parallel or 1))
     if args.json_stream:
         real_stdout = sys.stdout
 
@@ -776,6 +1082,7 @@ def main(argv: list[str] | None = None) -> int:
 
         report_buf = io.StringIO()
         code, stats = run_suite(
+            tests_dir=eff_tests_dir,
             patterns=all_filters,
             verbose=False,
             failfast=args.failfast,
@@ -784,7 +1091,10 @@ def main(argv: list[str] | None = None) -> int:
             show_slow=args.slow,
             buffer_output=True,
             play_sound_on_finish=args.sound,
+            parallel=eff_parallel,
+            only_module=args.only_module,
             stream=report_buf,
+            app_dir=eff_app_dir,
             on_event=emit_jsonl,
         )
         stats["report_text"] = report_buf.getvalue()
@@ -794,6 +1104,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_output:
         report_buf = io.StringIO()
         code, stats = run_suite(
+            tests_dir=eff_tests_dir,
             patterns=all_filters,
             verbose=False,
             failfast=args.failfast,
@@ -802,7 +1113,10 @@ def main(argv: list[str] | None = None) -> int:
             show_slow=args.slow,
             buffer_output=True,
             play_sound_on_finish=args.sound,
+            parallel=eff_parallel,
+            only_module=args.only_module,
             stream=report_buf,
+            app_dir=eff_app_dir,
         )
         stats["report_text"] = report_buf.getvalue()
         sys.stdout.write(json.dumps(stats, ensure_ascii=False) + "\n")
@@ -811,6 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
 
     use_color = (not args.no_color) and sys.stdout.isatty() and _enable_windows_ansi()
     code, _ = run_suite(
+        tests_dir=eff_tests_dir,
         patterns=all_filters,
         verbose=args.verbose,
         failfast=args.failfast,
@@ -819,6 +1134,9 @@ def main(argv: list[str] | None = None) -> int:
         show_slow=args.slow,
         buffer_output=not args.no_buffer,
         play_sound_on_finish=args.sound,
+        parallel=eff_parallel,
+        only_module=args.only_module,
+        app_dir=eff_app_dir,
     )
     return code
 

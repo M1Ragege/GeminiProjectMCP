@@ -1,0 +1,1619 @@
+{
+  "revision": "e89f7d4",
+  "build": "b95bbcdfef32",
+  "profiles": {
+    "legacy": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "run_code",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project",
+        "replace_text",
+        "batch_replace",
+        "replace_lines",
+        "create_file",
+        "create_directory",
+        "move_file",
+        "delete_file"
+      ],
+      "workspace_info": {
+        "keys": [
+          "build",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "search_backend",
+          "unity_index",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": false
+        },
+        "unity_projects": null
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "write_ops"
+        ],
+        "writes": 0
+      }
+    },
+    "legacy_ro": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project"
+      ],
+      "workspace_info": {
+        "keys": [
+          "build",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "search_backend",
+          "unity_index",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": true
+        },
+        "unity_projects": null
+      }
+    },
+    "code": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "run_code"
+      ],
+      "workspace_info": {
+        "keys": [
+          "build",
+          "code_mode",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "search_backend",
+          "unity_index",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": false,
+          "code_mode": true
+        },
+        "unity_projects": null
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "write_ops"
+        ],
+        "writes": 0
+      }
+    },
+    "code_ro": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "run_code"
+      ],
+      "workspace_info": {
+        "keys": [
+          "build",
+          "code_mode",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "search_backend",
+          "unity_index",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": true,
+          "code_mode": true
+        },
+        "unity_projects": null
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps"
+        ],
+        "writes": null
+      }
+    },
+    "unity_ro": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project",
+        "unity_list_tools",
+        "unity_list_resources",
+        "unity_read_resource",
+        "unity_run_code"
+      ],
+      "workspace_info": {
+        "keys": [
+          "build",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "scene_index_projects",
+          "search_backend",
+          "unity_index",
+          "unity_mcp",
+          "unity_projects",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": true
+        },
+        "unity_projects": [
+          "Fixture"
+        ]
+      }
+    },
+    "blender": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "run_code",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project",
+        "replace_text",
+        "batch_replace",
+        "replace_lines",
+        "create_file",
+        "create_directory",
+        "move_file",
+        "delete_file",
+        "blender_screenshot"
+      ],
+      "workspace_info": {
+        "keys": [
+          "blender_mcp",
+          "build",
+          "csharp_parser",
+          "mapped_projects",
+          "projects",
+          "read_only",
+          "root",
+          "search_backend",
+          "unity_index",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": false
+        },
+        "unity_projects": null
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "blender_calls",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "write_ops"
+        ],
+        "writes": 0
+      }
+    },
+    "full": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "notify_done",
+        "run_code",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project",
+        "replace_text",
+        "batch_replace",
+        "replace_lines",
+        "create_file",
+        "create_directory",
+        "move_file",
+        "delete_file",
+        "unity_list_tools",
+        "unity_screenshot",
+        "unity_list_resources",
+        "unity_read_resource",
+        "unity_run_code",
+        "unity_call_tool",
+        "blender_screenshot",
+        "find_folders",
+        "request_folder_access",
+        "revoke_folder_access",
+        "pc_diagnostics"
+      ],
+      "workspace_info": {
+        "keys": [
+          "blender_mcp",
+          "blender_to_unity",
+          "build",
+          "csharp_parser",
+          "diagnostic_mode",
+          "mapped_projects",
+          "notify_sound",
+          "projects",
+          "read_only",
+          "root",
+          "scene_index_projects",
+          "search_backend",
+          "unity_index",
+          "unity_mcp",
+          "unity_projects",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": false,
+          "diagnostic_mode": true,
+          "notify_sound": true
+        },
+        "unity_projects": [
+          "Fixture"
+        ]
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "blender_calls",
+          "diag_calls",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "unity_calls",
+          "write_ops"
+        ],
+        "writes": 0
+      }
+    },
+    "full_ro": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "notify_done",
+        "run_code",
+        "list_files",
+        "search_text",
+        "read_file",
+        "query_project",
+        "unity_list_tools",
+        "unity_list_resources",
+        "unity_read_resource",
+        "unity_run_code",
+        "blender_screenshot",
+        "find_folders",
+        "request_folder_access",
+        "revoke_folder_access",
+        "pc_diagnostics"
+      ],
+      "workspace_info": {
+        "keys": [
+          "blender_mcp",
+          "build",
+          "csharp_parser",
+          "diagnostic_mode",
+          "mapped_projects",
+          "notify_sound",
+          "projects",
+          "read_only",
+          "root",
+          "scene_index_projects",
+          "search_backend",
+          "unity_index",
+          "unity_mcp",
+          "unity_projects",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": true,
+          "diagnostic_mode": true,
+          "notify_sound": true
+        },
+        "unity_projects": [
+          "Fixture"
+        ]
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "blender_calls",
+          "diag_calls",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "unity_calls"
+        ],
+        "writes": null
+      }
+    },
+    "launcher": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "notify_done",
+        "run_code",
+        "unity_list_tools",
+        "unity_screenshot",
+        "blender_screenshot"
+      ],
+      "workspace_info": {
+        "keys": [
+          "blender_mcp",
+          "blender_to_unity",
+          "build",
+          "code_mode",
+          "csharp_parser",
+          "mapped_projects",
+          "notify_sound",
+          "projects",
+          "read_only",
+          "root",
+          "scene_index_projects",
+          "search_backend",
+          "unity_index",
+          "unity_mcp",
+          "unity_projects",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": false,
+          "code_mode": true,
+          "notify_sound": true
+        },
+        "unity_projects": [
+          "Fixture"
+        ]
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "blender_calls",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "unity_calls",
+          "write_ops"
+        ],
+        "writes": 0
+      }
+    },
+    "launcher_ro": {
+      "tools": [
+        "workspace_info",
+        "view_image",
+        "notify_done",
+        "run_code",
+        "unity_list_tools",
+        "blender_screenshot"
+      ],
+      "workspace_info": {
+        "keys": [
+          "blender_mcp",
+          "build",
+          "code_mode",
+          "csharp_parser",
+          "mapped_projects",
+          "notify_sound",
+          "projects",
+          "read_only",
+          "root",
+          "scene_index_projects",
+          "search_backend",
+          "unity_index",
+          "unity_mcp",
+          "unity_projects",
+          "workflow"
+        ],
+        "projects": [
+          "Fixture"
+        ],
+        "flags": {
+          "read_only": true,
+          "code_mode": true,
+          "notify_sound": true
+        },
+        "unity_projects": [
+          "Fixture"
+        ]
+      },
+      "run_code": {
+        "keys": [
+          "result",
+          "stats"
+        ],
+        "result": [
+          {
+            "index": 1
+          },
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          }
+        ],
+        "stats": [
+          "alloc_bytes",
+          "blender_calls",
+          "io_calls",
+          "read_bytes",
+          "search_bytes",
+          "steps",
+          "unity_calls"
+        ],
+        "writes": null
+      }
+    }
+  },
+  "tools": {
+    "workspace_info": {
+      "schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "view_image": {
+      "schema": {
+        "properties": {
+          "path": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 1024,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "run_code": {
+      "schema": {
+        "properties": {
+          "code": {
+            "maxLength": 80000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "timeout": {
+            "default": 30.0,
+            "maximum": 120.0,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "visual": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "scene_view",
+              "game_view",
+              "blender",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "list_files": {
+      "schema": {
+        "properties": {
+          "path": {
+            "default": ".",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "depth": {
+            "default": 2,
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "page_size": {
+            "default": 100,
+            "maximum": 250,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "search_text": {
+      "schema": {
+        "properties": {
+          "query": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "default": ".",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "glob": {
+            "default": "*",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "max_matches": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "files_only": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "read_file": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "start_line": {
+            "default": 1,
+            "maximum": 8388608,
+            "minimum": -8388608,
+            "type": "integer"
+          },
+          "line_count": {
+            "default": 120,
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "start_column": {
+            "default": 1,
+            "maximum": 8388608,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "query_project": {
+      "schema": {
+        "properties": {
+          "code": {
+            "maxLength": 80000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "timeout": {
+            "default": 5.0,
+            "maximum": 10.0,
+            "minimum": 0.1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "replace_text": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "old_text": {
+            "maxLength": 96000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "new_text": {
+            "maxLength": 96000,
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "old_text",
+          "new_text"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "batch_replace": {
+      "schema": {
+        "$defs": {
+          "TextReplacement": {
+            "properties": {
+              "old_text": {
+                "maxLength": 96000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "new_text": {
+                "maxLength": 96000,
+                "type": "string"
+              },
+              "near_line": {
+                "anyOf": [
+                  {
+                    "maximum": 8388608,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "old_text",
+              "new_text"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/$defs/TextReplacement"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "edits"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "replace_lines": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "start_line": {
+            "maximum": 8388608,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "end_line": {
+            "maximum": 8388608,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "new_text": {
+            "maxLength": 96000,
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "start_line",
+          "end_line",
+          "new_text"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "create_file": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 96000,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "create_parents": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "create_directory": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "move_file": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "destination": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "destination"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "delete_file": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "unity_list_tools": {
+      "schema": {
+        "properties": {
+          "search": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "include_schema": {
+            "default": false,
+            "type": "boolean"
+          },
+          "refresh": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "unity_list_resources": {
+      "schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "unity_read_resource": {
+      "schema": {
+        "properties": {
+          "uri": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "include_binary": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "unity_run_code": {
+      "schema": {
+        "properties": {
+          "code": {
+            "maxLength": 80000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "timeout": {
+            "default": 30.0,
+            "maximum": 120.0,
+            "minimum": 0.5,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "blender_screenshot": {
+      "schema": {
+        "properties": {
+          "max_size": {
+            "default": 800,
+            "maximum": 1920,
+            "minimum": 128,
+            "type": "integer"
+          },
+          "image_format": {
+            "default": "png",
+            "enum": [
+              "png",
+              "jpeg"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "notify_done": {
+      "schema": {
+        "properties": {
+          "message": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "default": "ok",
+            "enum": [
+              "ok",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    "unity_screenshot": {
+      "schema": {
+        "properties": {
+          "capture_source": {
+            "default": "game_view",
+            "enum": [
+              "game_view",
+              "scene_view"
+            ],
+            "type": "string"
+          },
+          "max_resolution": {
+            "default": 800,
+            "maximum": 1920,
+            "minimum": 128,
+            "type": "integer"
+          },
+          "view_target": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "camera": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "batch": {
+            "default": "",
+            "enum": [
+              "",
+              "surround"
+            ],
+            "type": "string"
+          },
+          "file_name": {
+            "default": "mcp_preview.png",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "output_folder": {
+            "default": "Library/McpScreenshots",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "auto_resize_game_view": {
+            "default": true,
+            "type": "boolean"
+          },
+          "include_overlay_ui": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "unity_call_tool": {
+      "schema": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "timeout": {
+            "default": 60.0,
+            "maximum": 300.0,
+            "minimum": 1.0,
+            "type": "number"
+          },
+          "include_binary": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "find_folders": {
+      "schema": {
+        "properties": {
+          "query": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "default": "auto",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "max_results": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_depth": {
+            "default": 4,
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "timeout": {
+            "default": 3.0,
+            "maximum": 5.0,
+            "minimum": 0.2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "request_folder_access": {
+      "schema": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "ttl_minutes": {
+            "default": 60,
+            "maximum": 240,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "revoke_folder_access": {
+      "schema": {
+        "properties": {
+          "project": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "pc_diagnostics": {
+      "schema": {
+        "properties": {
+          "check": {
+            "default": "sys_info",
+            "enum": [
+              "sys_info",
+              "disks",
+              "processes",
+              "ports",
+              "event_logs"
+            ],
+            "type": "string"
+          },
+          "log": {
+            "default": "Application",
+            "enum": [
+              "Application",
+              "System",
+              "Setup"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "default": "Error",
+            "enum": [
+              "Critical",
+              "Error",
+              "Warning",
+              "All"
+            ],
+            "type": "string"
+          },
+          "hours": {
+            "default": 24,
+            "maximum": 168,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source": {
+            "default": "",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "process_name": {
+            "default": "",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "sort_by": {
+            "default": "memory",
+            "enum": [
+              "memory",
+              "name",
+              "pid",
+              "threads"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  }
+}

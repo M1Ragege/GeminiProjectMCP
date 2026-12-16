@@ -1,5 +1,6 @@
 """OAuth for the Gemini Developer Mode HTTP transport."""
 
+import asyncio
 from dataclasses import dataclass
 from html import escape
 import json
@@ -23,10 +24,13 @@ from starlette.responses import HTMLResponse, JSONResponse
 import uvicorn
 
 from oauth_state import ClientRegistration, Grant, WindowsOAuthState
+from session_policy import REMOTE_READ_ONLY_SCOPE
 
 
 SCOPE = "project:files"
+SUPPORTED_SCOPES = (SCOPE, REMOTE_READ_ONLY_SCOPE)
 ACCESS_SECONDS = 15 * 60
+ACCESS_GRACE_SECONDS = 30
 SESSION_SECONDS = 8 * 60 * 60
 PERSISTENT_SESSION_SECONDS = 30 * 24 * 60 * 60
 PAIR_SECONDS = 10 * 60
@@ -57,6 +61,22 @@ def _same_secret(expected: str, supplied: str) -> bool:
     )
 
 
+def _remote_scopes_match(access_scopes, refresh_scopes) -> bool:
+    if REMOTE_READ_ONLY_SCOPE not in access_scopes and REMOTE_READ_ONLY_SCOPE not in refresh_scopes:
+        return True
+    return access_scopes == refresh_scopes == [REMOTE_READ_ONLY_SCOPE]
+
+
+def _sdk_access_token(access: AccessToken) -> AccessToken | None:
+    if REMOTE_READ_ONLY_SCOPE not in access.scopes:
+        return access
+    if access.scopes != [REMOTE_READ_ONLY_SCOPE]:
+        return None
+    # The SDK still requires the base resource scope for /mcp. Supply it only
+    # in the per-request auth result; never issue or persist it for this grant.
+    return access.model_copy(update={"scopes": [SCOPE, REMOTE_READ_ONLY_SCOPE]})
+
+
 @dataclass(frozen=True)
 class PairRequest:
     client: OAuthClientInformationFull
@@ -67,6 +87,13 @@ class PairRequest:
 @dataclass(frozen=True)
 class PendingAuthorization:
     code: AuthorizationCode
+    deadline: float
+
+
+@dataclass(frozen=True)
+class GraceAccessToken:
+    access: AccessToken
+    refresh_token: str
     deadline: float
 
 
@@ -120,6 +147,9 @@ class GeminiAuthorization:
         self.pending: dict[str, PairRequest] = {}
         self.authorizations: dict[str, PendingAuthorization] = {}
         self.grants: list[Grant] = []
+        self._grace_tokens: list[GraceAccessToken] = []
+        self._refresh_lock_loop: asyncio.AbstractEventLoop | None = None
+        self._refresh_lock: asyncio.Lock | None = None
         self.state = WindowsOAuthState(state_path, resource_url) if state_path is not None else None
         grants = self.state.load() if self.state is not None else []
         registrations = self.state.load_registrations() if self.state is not None else {}
@@ -132,7 +162,8 @@ class GeminiAuthorization:
             if (not client_id or grant.access.client_id != client_id or
                     grant.refresh.client_id != client_id or grant.access.resource != self.resource_url):
                 raise ValueError("Сохранённая OAuth-привязка относится к другому серверу.")
-            if grant.refresh.expires_at >= now:
+            if (grant.refresh.expires_at >= now
+                    and _remote_scopes_match(grant.access.scopes, grant.refresh.scopes)):
                 self.grants.append(grant)
 
     def print_pairing_code(self):
@@ -146,7 +177,7 @@ class GeminiAuthorization:
                 resource_server_url=self.resource_url,
                 validate_token_resource=True,
                 client_registration_options=ClientRegistrationOptions(
-                    enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE],
+                    enabled=True, valid_scopes=list(SUPPORTED_SCOPES), default_scopes=[SCOPE],
                 ),
                 revocation_options=RevocationOptions(enabled=True),
                 required_scopes=[SCOPE],
@@ -199,6 +230,8 @@ class GeminiAuthorization:
             raise AuthorizeError("invalid_request", "Incorrect MCP resource.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", params.code_challenge):
             raise AuthorizeError("invalid_request", "OAuth PKCE S256 is required.")
+        if any(scope not in SUPPORTED_SCOPES for scope in (params.scopes or ())):
+            raise AuthorizeError("invalid_scope", "Unsupported Project Files scope.")
         now = time.monotonic()
         self.pending = {key: value for key, value in self.pending.items() if value.expires >= now}
         if len(self.pending) >= 64:
@@ -221,13 +254,21 @@ class GeminiAuthorization:
             return HTMLResponse("Pairing request expired.", 400, headers=FORM_HEADERS)
         params = pending.params
         callback = urlsplit(str(params.redirect_uri))
+        requested_read_only = REMOTE_READ_ONLY_SCOPE in (params.scopes or ())
         if request.method == "GET":
+            policy_control = (
+                '<p>Запрошен доступ только для чтения.</p>'
+                if requested_read_only else
+                '<label><input name="read_only" type="checkbox" value="1"> Только чтение файлов, '
+                'без правок и действий редакторов</label>'
+            )
             return HTMLResponse(
                 '<!doctype html><html lang="ru"><meta charset="utf-8"><title>Project Files MCP</title>'
                 '<h1>Подключение Gemini</h1><p>Введите одноразовый код из окна запуска MCP.</p>'
                 '<form method="post" action="/pair">'
                 f'<input name="request" type="hidden" value="{escape(ticket)}">'
                 '<label>Код <input name="code" type="password" required autocomplete="off"></label>'
+                f'{policy_control}'
                 '<button type="submit">Подключить</button></form></html>', headers=FORM_HEADERS,
             )
         supplied = str(form.get("code", "")).strip()
@@ -236,8 +277,10 @@ class GeminiAuthorization:
 
         del self.pending[ticket]
         code = secrets.token_urlsafe(32)
+        restricted = requested_read_only or form.get("read_only") == "1"
+        scopes = [REMOTE_READ_ONLY_SCOPE] if restricted else [SCOPE]
         authorization = AuthorizationCode(
-            code=code, scopes=params.scopes or [SCOPE], expires_at=time.time() + 90,
+            code=code, scopes=scopes, expires_at=time.time() + 90,
             client_id=pending.client.client_id, code_challenge=params.code_challenge,
             redirect_uri=params.redirect_uri, resource=self.resource_url,
             redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly,
@@ -266,7 +309,8 @@ class GeminiAuthorization:
         return None
 
     async def exchange_authorization_code(self, client, authorization_code):
-        if await self.load_authorization_code(client, authorization_code.code) is None:
+        authorization_code = await self.load_authorization_code(client, authorization_code.code)
+        if authorization_code is None:
             raise TokenError("invalid_grant", "Expired or used authorization code.")
         lifetime = PERSISTENT_SESSION_SECONDS if self.state is not None else SESSION_SECONDS
         refresh = RefreshToken(token=secrets.token_urlsafe(32), client_id=client.client_id,
@@ -275,11 +319,48 @@ class GeminiAuthorization:
         del self.authorizations[authorization_code.code]
         return result
 
+    def _get_refresh_lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._refresh_lock is None or self._refresh_lock_loop is not loop:
+            self._refresh_lock_loop = loop
+            self._refresh_lock = asyncio.Lock()
+        return self._refresh_lock
+
+    def _prune_grace_tokens(self, *, wall_now: float | None = None, mono_now: float | None = None) -> None:
+        if not self._grace_tokens:
+            return
+        w_now = time.time() if wall_now is None else wall_now
+        m_now = time.monotonic() if mono_now is None else mono_now
+        self._grace_tokens = [
+            entry for entry in self._grace_tokens
+            if entry.deadline >= m_now and entry.access.expires_at >= w_now
+        ][-32:]
+
     def issue_access(self, client, refresh, scopes):
+        if not _remote_scopes_match(scopes, refresh.scopes):
+            raise TokenError("invalid_scope", "Restricted grants require the read-only scope alone.")
+        wall_now = time.time()
+        mono_now = time.monotonic()
+        self._prune_grace_tokens(wall_now=wall_now, mono_now=mono_now)
+        replaced = [grant for grant in self.grants if _same_secret(grant.refresh.token, refresh.token)]
+        restricted = REMOTE_READ_ONLY_SCOPE in refresh.scopes
+        if any((REMOTE_READ_ONLY_SCOPE in grant.refresh.scopes) != restricted for grant in replaced):
+            raise TokenError("invalid_scope", "An existing grant cannot change its access policy.")
+        for old_grant in replaced:
+            if old_grant.access.expires_at >= wall_now:
+                self._grace_tokens.append(
+                    GraceAccessToken(
+                        access=old_grant.access,
+                        refresh_token=old_grant.refresh.token,
+                        deadline=mono_now + ACCESS_GRACE_SECONDS,
+                    )
+                )
+        if len(self._grace_tokens) > 32:
+            self._grace_tokens = self._grace_tokens[-32:]
         access = AccessToken(token=secrets.token_urlsafe(32), client_id=client.client_id, scopes=scopes,
-                             expires_at=int(time.time()) + ACCESS_SECONDS, resource=self.resource_url)
+                             expires_at=int(wall_now) + ACCESS_SECONDS, resource=self.resource_url)
         # A client ID identifies the Gemini app and can be shared by several account links.
-        grants = [grant for grant in self.grants if grant.refresh.token != refresh.token]
+        grants = [grant for grant in self.grants if not _same_secret(grant.refresh.token, refresh.token)]
         self.save_grants([*grants, Grant(client=client, access=access, refresh=refresh)])
         return OAuthToken(access_token=access.token, expires_in=ACCESS_SECONDS,
                           refresh_token=refresh.token, scope=" ".join(scopes))
@@ -294,32 +375,67 @@ class GeminiAuthorization:
         return None
 
     async def exchange_refresh_token(self, client, refresh_token, scopes):
-        refresh_token = await self.load_refresh_token(client, refresh_token.token)
-        if refresh_token is None:
-            raise TokenError("invalid_grant", "Expired or revoked refresh token.")
-        granted = scopes or refresh_token.scopes
-        if not set(granted).issubset(refresh_token.scopes):
-            raise TokenError("invalid_scope", "Invalid scope.")
-        if self.state is not None:
-            refresh_token = refresh_token.model_copy(
-                update={"expires_at": int(time.time()) + PERSISTENT_SESSION_SECONDS}
-            )
-        return self.issue_access(client, refresh_token, granted)
+        async with self._get_refresh_lock():
+            refresh_token = await self.load_refresh_token(client, refresh_token.token)
+            if refresh_token is None:
+                raise TokenError("invalid_grant", "Expired or revoked refresh token.")
+            granted = scopes or refresh_token.scopes
+            if not set(granted).issubset(refresh_token.scopes):
+                raise TokenError("invalid_scope", "Invalid scope.")
+            if self.state is not None:
+                refresh_token = refresh_token.model_copy(
+                    update={"expires_at": int(time.time()) + PERSISTENT_SESSION_SECONDS}
+                )
+            return self.issue_access(client, refresh_token, granted)
 
     async def load_access_token(self, token):
-        now = time.time()
+        from codex_relay import local_request
+        from session_policy import is_local_read_only_bearer, verify_local_read_only_bearer
+        if is_local_read_only_bearer(token):
+            if not local_request.get():
+                return None
+            session_id = verify_local_read_only_bearer(self.local_secret, token)
+            if session_id is None:
+                return None
+            return AccessToken(token=token, client_id=session_id, scopes=[SCOPE],
+                               resource=self.resource_url)
+        if local_request.get() and _same_secret(self.local_secret, token):
+            return AccessToken(token=token, client_id="codex-local", scopes=[SCOPE],
+                               resource=self.resource_url)
+        wall_now = time.time()
         for grant in self.grants:
-            if grant.access.expires_at >= now and _same_secret(grant.access.token, token):
-                return grant.access
+            if grant.access.expires_at >= wall_now and _same_secret(grant.access.token, token):
+                return _sdk_access_token(grant.access)
+        mono_now = time.monotonic()
+        self._prune_grace_tokens(wall_now=wall_now, mono_now=mono_now)
+        for entry in self._grace_tokens:
+            if entry.deadline >= mono_now and entry.access.expires_at >= wall_now and _same_secret(entry.access.token, token):
+                return _sdk_access_token(entry.access)
         return None
 
     async def revoke_token(self, token):
+        revoked_refresh: str | None = None
         for grant in self.grants:
             if grant.client.client_id == token.client_id and (
                 _same_secret(grant.access.token, token.token) or _same_secret(grant.refresh.token, token.token)
             ):
+                revoked_refresh = grant.refresh.token
                 self.save_grants([other for other in self.grants if other is not grant])
                 break
+        if revoked_refresh is None:
+            for entry in self._grace_tokens:
+                if entry.access.client_id == token.client_id and _same_secret(entry.access.token, token.token):
+                    revoked_refresh = entry.refresh_token
+                    self.save_grants([
+                        grant for grant in self.grants
+                        if not _same_secret(grant.refresh.token, revoked_refresh)
+                    ])
+                    break
+        if revoked_refresh is not None:
+            self._grace_tokens = [
+                entry for entry in self._grace_tokens
+                if not _same_secret(entry.refresh_token, revoked_refresh)
+            ]
 
     def save_grants(self, grants):
         now = time.time()
@@ -332,7 +448,7 @@ class GeminiAuthorization:
         return JSONResponse({
             "resource": self.resource_url,
             "authorization_servers": [self.origin + "/"],
-            "scopes_supported": [SCOPE],
+            "scopes_supported": list(SUPPORTED_SCOPES),
             "bearer_methods_supported": ["header"],
         })
 
@@ -346,5 +462,8 @@ class GeminiAuthorization:
 
     def run(self, server, port, *, audit=False):
         app = self.app(server)
+        if self.state and (self.state.path.parent / "codex-enabled").is_file():
+            from codex_relay import serve
+            return serve(HttpAudit(app) if audit else app, self, port)
         uvicorn.run(HttpAudit(app) if audit else app,
                     host="127.0.0.1", port=port, access_log=False)

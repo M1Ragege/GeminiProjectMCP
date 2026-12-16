@@ -7,6 +7,7 @@ import difflib
 import json
 import os
 import re
+import threading
 from typing import Any
 
 
@@ -271,8 +272,10 @@ def extract_python_outline(
 # C# lexer & syntax checker
 # ---------------------------------------------------------------------------
 
-def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[int, str]]]:
-    """Single-pass C# lexical + structural scanner."""
+def scan_csharp_lex(
+    text: str, *, keep_interpolations: bool = False,
+) -> tuple[str, list[dict[str, Any]], list[tuple[int, str]]]:
+    """Mask literals and comments. Method checks need expressions inside interpolated strings."""
     n = len(text)
     lines = text.splitlines()
     masked_chars = list(text)
@@ -354,7 +357,7 @@ def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[i
                     if j + 1 < n and text[j + 1] == '"':
                         j += 2
                         continue
-                    blank_range(body_start, j)
+                    blank_range(body_start, j + 1)
                     return j + 1, cur_line, cur_line_start, False
                 j += 1
                 continue
@@ -366,7 +369,9 @@ def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[i
                 add_error("Unclosed string literal.", str_line, str_col)
                 return j + 1, cur_line, cur_line_start, False
             if ch == '"':
-                blank_range(body_start, j)
+                if keep_interpolations and j + 1 < n and text[j + 1] == '"':
+                    add_error("Adjacent C# string quotes.", cur_line, j - cur_line_start + 1)
+                blank_range(body_start, j + 1)
                 return j + 1, cur_line, cur_line_start, False
             j += 1
 
@@ -504,6 +509,10 @@ def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[i
             while q_pos < n and text[q_pos] == '"':
                 quotes += 1
                 q_pos += 1
+            if quotes < 3 and d_pos > i + 1:
+                # A long invalid prefix must not cause a rescan for every '$'.
+                i = d_pos - 1
+                continue
             if quotes >= 3:
                 start_line = line_no
                 start_col = i - line_start + 1
@@ -635,7 +644,8 @@ def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[i
                 top["bracket_depth"] += 1
             elif ch == "]" and top["bracket_depth"] > 0:
                 top["bracket_depth"] -= 1
-            masked_chars[i] = " "
+            if not keep_interpolations:
+                masked_chars[i] = " "
 
         if ch in _CS_BRACKET_PAIRS:
             brackets.append((ch, line_no, i - line_start + 1))
@@ -677,23 +687,411 @@ def _scan_csharp_lex(text: str) -> tuple[str, list[dict[str, Any]], list[tuple[i
     return "".join(masked_chars), errors, directives
 
 
+# ---------------------------------------------------------------------------
+# Optional tree-sitter-c-sharp backend (with automatic heuristic fallback)
+# ---------------------------------------------------------------------------
+
+_TS_CS_LOCK = threading.Lock()
+_TS_CS_CACHE: tuple[str, Any] | None = None
+_RUST_CS_CACHE: tuple[str, Any | None] | None = None
+_TS_CS_LOCAL = threading.local()
+
+_TS_CS_TYPE_KINDS: dict[str, str] = {
+    "class_declaration": "class",
+    "struct_declaration": "struct",
+    "interface_declaration": "interface",
+    "enum_declaration": "enum",
+    "record_declaration": "record",
+    "record_struct_declaration": "record",
+}
+
+_TS_CS_PREPROC_CONTAINERS = frozenset({
+    "preproc_if",
+    "preproc_elif",
+    "preproc_else",
+    "preproc_region",
+})
+
+
+def _cs_parser_mode() -> str:
+    raw = (os.environ.get("MCP_CSHARP_PARSER") or "auto").strip().casefold()
+    if raw in ("heuristic", "fallback", "lexer", "off", "false", "0", "none"):
+        return "heuristic"
+    if raw in ("rust", "rust-tree-sitter", "fastcore", "native"):
+        return "rust"
+    if raw in ("tree-sitter", "treesitter", "ts", "python-tree-sitter", "on", "true", "1"):
+        return "tree-sitter"
+    return "auto"
+
+
+def reset_csharp_parser_cache() -> None:
+    """Reset cached C# parser loader state (Rust fastcore and Python tree-sitter; mainly for tests)."""
+    global _TS_CS_CACHE, _RUST_CS_CACHE
+    with _TS_CS_LOCK:
+        _TS_CS_CACHE = None
+        _RUST_CS_CACHE = None
+    _TS_CS_LOCAL.parser = None
+    _TS_CS_LOCAL.lang_id = None
+
+
+def _get_rust_csharp_ast() -> Any | None:
+    """Return native _mcp_fastcore module when C# AST functions are compiled and enabled."""
+    global _RUST_CS_CACHE
+    mode = _cs_parser_mode()
+    if mode in ("heuristic", "tree-sitter"):
+        return None
+    with _TS_CS_LOCK:
+        if _RUST_CS_CACHE is not None and _RUST_CS_CACHE[0] == mode:
+            return _RUST_CS_CACHE[1]
+    mod: Any | None = None
+    try:
+        import _mcp_fastcore  # type: ignore[import-not-found]
+
+        if callable(getattr(_mcp_fastcore, "check_csharp_syntax", None)) and callable(
+            getattr(_mcp_fastcore, "extract_csharp_outline", None)
+        ):
+            mod = _mcp_fastcore
+    except Exception:
+        mod = None
+    with _TS_CS_LOCK:
+        _RUST_CS_CACHE = (mode, mod)
+    return mod
+
+
+def _get_ts_csharp_language() -> Any | None:
+    global _TS_CS_CACHE
+    mode = _cs_parser_mode()
+    if mode in ("heuristic", "rust"):
+        return None
+    with _TS_CS_LOCK:
+        if _TS_CS_CACHE is not None and _TS_CS_CACHE[0] == mode:
+            return _TS_CS_CACHE[1]
+    lang: Any | None = None
+    try:
+        import tree_sitter  # type: ignore[import-not-found]
+        import tree_sitter_c_sharp  # type: ignore[import-not-found]
+
+        raw_lang = tree_sitter_c_sharp.language()
+        lang = tree_sitter.Language(raw_lang)
+    except Exception:
+        lang = None
+    with _TS_CS_LOCK:
+        _TS_CS_CACHE = (mode, lang)
+    return lang
+
+
+def _get_ts_csharp_parser() -> Any | None:
+    lang = _get_ts_csharp_language()
+    if lang is None:
+        return None
+    cached_parser = getattr(_TS_CS_LOCAL, "parser", None)
+    if cached_parser is not None and getattr(_TS_CS_LOCAL, "lang_id", None) == id(lang):
+        return cached_parser
+    try:
+        import tree_sitter  # type: ignore[import-not-found]
+
+        try:
+            parser = tree_sitter.Parser(lang)
+        except TypeError:
+            parser = tree_sitter.Parser()
+            parser.set_language(lang)
+    except Exception:
+        return None
+    _TS_CS_LOCAL.parser = parser
+    _TS_CS_LOCAL.lang_id = id(lang)
+    return parser
+
+
+def csharp_parser_info() -> dict[str, Any]:
+    """Return active C# syntax/outline parser backend diagnostics (rust-tree-sitter -> tree-sitter -> heuristic)."""
+    mode = _cs_parser_mode()
+    rust_mod = _get_rust_csharp_ast()
+    py_lang = None if rust_mod is not None else _get_ts_csharp_language()
+    if rust_mod is not None:
+        backend = "rust-tree-sitter"
+    elif py_lang is not None:
+        backend = "tree-sitter"
+    else:
+        backend = "heuristic"
+    return {
+        "backend": backend,
+        "mode": mode,
+        "rust_available": rust_mod is not None,
+        "tree_sitter_available": (rust_mod is not None) or (py_lang is not None),
+    }
+
+
+def _cs_extract_preprocessor_branch_views(text: str, *, max_views: int = 4) -> list[str]:
+    """Produce pure-C# branch views for #if/#elif/#else blocks preserving line numbers."""
+    lines = text.splitlines(keepends=True)
+    if not lines:
+        return [text]
+
+    # Measure maximum branch count across any #if block
+    branch_counts: list[int] = []
+    count_stack: list[int] = []
+    for ln in lines:
+        m = _CS_PREPROC_RE.match(ln)
+        if not m:
+            continue
+        kw = m.group(1)
+        if kw == "if":
+            count_stack.append(1)
+        elif kw in ("elif", "else") and count_stack:
+            count_stack[-1] += 1
+        elif kw == "endif" and count_stack:
+            branch_counts.append(count_stack.pop())
+    branch_counts.extend(count_stack)
+    num_views = min(max_views, max(2, max(branch_counts, default=1)))
+
+    views: list[str] = []
+    seen: set[str] = set()
+    for target in range(num_views):
+        out_lines: list[str] = []
+        # Each frame: [current_branch_idx, is_active]
+        stack: list[list[Any]] = []
+        for ln in lines:
+            eol = "\r\n" if ln.endswith("\r\n") else ("\n" if ln.endswith("\n") else ("\r" if ln.endswith("\r") else ""))
+            m = _CS_PREPROC_RE.match(ln)
+            if m:
+                kw = m.group(1)
+                if kw == "if":
+                    stack.append([0, target == 0])
+                elif kw == "elif" and stack:
+                    stack[-1][0] += 1
+                    stack[-1][1] = stack[-1][0] == target
+                elif kw == "else" and stack:
+                    stack[-1][0] += 1
+                    stack[-1][1] = target >= stack[-1][0]
+                elif kw == "endif" and stack:
+                    stack.pop()
+                out_lines.append(eol)
+                continue
+            if all(frame[1] for frame in stack):
+                out_lines.append(ln)
+            else:
+                out_lines.append(eol)
+        joined = "".join(out_lines)
+        if joined not in seen:
+            seen.add(joined)
+            views.append(joined)
+    return views
+
+
+def _byte_col_to_char_offset(orig_lines: list[str], row: int, byte_col: int) -> int:
+    if not (0 <= row < len(orig_lines)):
+        return max(1, byte_col + 1)
+    raw = orig_lines[row].encode("utf-8")
+    prefix = raw[:max(0, byte_col)].decode("utf-8", errors="replace")
+    return len(prefix) + 1
+
+
+def _collect_ts_syntax_errors(
+    root: Any,
+    source_bytes: bytes,
+    orig_lines: list[str],
+    *,
+    max_errors: int = 10,
+) -> list[dict[str, Any]]:
+    """Iteratively collect ERROR and MISSING nodes from a tree-sitter CST."""
+    errors: list[dict[str, Any]] = []
+    seen: set[tuple[int, int, str]] = set()
+    stack: list[Any] = [root]
+
+    while stack and len(errors) < max_errors:
+        node = stack.pop()
+        is_missing = bool(getattr(node, "is_missing", False))
+        node_type = str(getattr(node, "type", ""))
+        children = list(getattr(node, "children", ()) or ())
+
+        if is_missing:
+            row, byte_col = node.start_point
+            line_no = int(row) + 1
+            offset = _byte_col_to_char_offset(orig_lines, int(row), int(byte_col))
+            expected = node_type or "token"
+            msg = (
+                f"Syntax error: missing '{expected}'."
+                if len(expected) <= 4 or not expected.replace("_", "").isalnum()
+                else f"Syntax error: missing {expected}."
+            )
+            key = (line_no, offset, msg)
+            if key not in seen:
+                seen.add(key)
+                line_txt = orig_lines[row].rstrip("\r\n") if 0 <= row < len(orig_lines) else ""
+                errors.append({"line": line_no, "offset": offset, "error": msg, "text": line_txt})
+            continue
+
+        if node_type == "ERROR":
+            has_nested_err = any(
+                bool(getattr(ch, "is_missing", False)) or str(getattr(ch, "type", "")) == "ERROR"
+                for ch in children
+            )
+            if has_nested_err:
+                for ch in reversed(children):
+                    if bool(getattr(ch, "has_error", False)) or bool(getattr(ch, "is_missing", False)) or str(getattr(ch, "type", "")) == "ERROR":
+                        stack.append(ch)
+                continue
+            row, byte_col = node.start_point
+            line_no = int(row) + 1
+            offset = _byte_col_to_char_offset(orig_lines, int(row), int(byte_col))
+            start_b = int(getattr(node, "start_byte", 0))
+            end_b = int(getattr(node, "end_byte", start_b))
+            raw_snip = source_bytes[start_b:min(end_b, start_b + 80)].decode("utf-8", errors="replace")
+            snip = _compact_whitespace(raw_snip, limit=60)
+            msg = f"Syntax error near '{snip}'." if snip else "Syntax error."
+            key = (line_no, offset, msg)
+            if key not in seen:
+                seen.add(key)
+                line_txt = orig_lines[row].rstrip("\r\n") if 0 <= row < len(orig_lines) else ""
+                errors.append({"line": line_no, "offset": offset, "error": msg, "text": line_txt})
+            continue
+
+        if bool(getattr(node, "has_error", False)):
+            for ch in reversed(children):
+                if bool(getattr(ch, "has_error", False)) or bool(getattr(ch, "is_missing", False)) or str(getattr(ch, "type", "")) == "ERROR":
+                    stack.append(ch)
+
+    errors.sort(key=lambda item: (item["line"], item["offset"]))
+    return errors[:max_errors]
+
+
+def _check_csharp_syntax_tree_sitter(
+    text: str,
+    path: str,
+    directives: list[tuple[int, str]],
+) -> dict[str, Any] | None:
+    parser = _get_ts_csharp_parser()
+    if parser is None:
+        return None
+    line_count = _count_lines(text)
+    orig_lines = text.splitlines()
+    source_bytes = text.encode("utf-8")
+    try:
+        tree = parser.parse(source_bytes)
+    except Exception:
+        return None
+    root = getattr(tree, "root_node", None)
+    if root is None:
+        return None
+
+    if not bool(getattr(root, "has_error", False)):
+        return {
+            "path": path,
+            "ok": True,
+            "language": "csharp",
+            "parser": "tree-sitter",
+            "lines": line_count,
+        }
+
+    # If preprocessor #if/#elif/#else directives are present, validate each branch
+    # independently to avoid false positives on preprocessor-split headers.
+    has_cond_preproc = any(kw in ("if", "elif", "else") for _, kw in directives)
+    ts_errors: list[dict[str, Any]] = []
+    if has_cond_preproc:
+        branch_views = _cs_extract_preprocessor_branch_views(text)
+        all_branches_ok = True
+        for view in branch_views:
+            view_bytes = view.encode("utf-8")
+            try:
+                v_tree = parser.parse(view_bytes)
+            except Exception:
+                return None
+            v_root = getattr(v_tree, "root_node", None)
+            if v_root is not None and bool(getattr(v_root, "has_error", False)):
+                all_branches_ok = False
+                ts_errors = _collect_ts_syntax_errors(v_root, view_bytes, orig_lines)
+                if ts_errors:
+                    break
+        if all_branches_ok:
+            return {
+                "path": path,
+                "ok": True,
+                "language": "csharp",
+                "parser": "tree-sitter",
+                "lines": line_count,
+            }
+    else:
+        ts_errors = _collect_ts_syntax_errors(root, source_bytes, orig_lines)
+
+    if not ts_errors:
+        ts_errors = [{"line": 1, "offset": 1, "error": "C# syntax error.", "text": orig_lines[0] if orig_lines else ""}]
+    first = ts_errors[0]
+    return {
+        "path": path,
+        "ok": False,
+        "language": "csharp",
+        "parser": "tree-sitter",
+        "error": first["error"],
+        "line": first["line"],
+        "offset": first["offset"],
+        "text": first["text"],
+        "lines": line_count,
+        "errors": ts_errors[:10],
+    }
+
+
+def _check_csharp_syntax_rust(text: str, path: str) -> dict[str, Any] | None:
+    mod = _get_rust_csharp_ast()
+    if mod is None:
+        return None
+    try:
+        res = mod.check_csharp_syntax(text, path)
+    except Exception:
+        return None
+    return dict(res) if isinstance(res, dict) else None
+
+
+def check_csharp_body_syntax(body: str) -> dict[str, Any] | None:
+    """Parse an already lexed Unity method body, retaining the caller's coordinates."""
+    wrapped = "static class McpSnippet { static object Execute() {\n" + body + "\n} }"
+    path = "McpSnippet.cs"
+    result = _check_csharp_syntax_rust(wrapped, path)
+    if result is None:
+        directives = [(i, m.group(1)) for i, line in enumerate(body.splitlines(), 2)
+                      if (m := _CS_PREPROC_RE.match(line))] if "#" in body else []
+        result = _check_csharp_syntax_tree_sitter(wrapped, path, directives)
+    if result is None:
+        return None
+    info = {"ok": bool(result.get("ok")), "parser": result.get("parser", "tree-sitter")}
+    if not info["ok"]:
+        info.update(
+            line=max(1, min(body.count("\n") + 1, int(result.get("line") or 1) - 1)),
+            offset=int(result.get("offset") or 1),
+            error=str(result.get("error") or "C# syntax error.")[:200],
+        )
+    return info
+
+
 def check_csharp_syntax(text: str, path: str) -> dict[str, Any]:
     line_count = _count_lines(text)
-    _, errors, _ = _scan_csharp_lex(text)
-    if errors:
-        first = errors[0]
+    _, lex_errors, directives = scan_csharp_lex(text)
+    if lex_errors:
+        first = lex_errors[0]
         return {
             "path": path,
             "ok": False,
             "language": "csharp",
+            "parser": "heuristic",
             "error": first["error"],
             "line": first["line"],
             "offset": first["offset"],
             "text": first["text"],
             "lines": line_count,
-            "errors": errors[:10],
+            "errors": lex_errors[:10],
         }
-    return {"path": path, "ok": True, "language": "csharp", "lines": line_count}
+    rust_res = _check_csharp_syntax_rust(text, path)
+    if rust_res is not None:
+        return rust_res
+    ts_res = _check_csharp_syntax_tree_sitter(text, path, directives)
+    if ts_res is not None:
+        return ts_res
+    return {
+        "path": path,
+        "ok": True,
+        "language": "csharp",
+        "parser": "heuristic",
+        "lines": line_count,
+    }
 
 # ---------------------------------------------------------------------------
 # C# structural outline parser
@@ -834,8 +1232,304 @@ def _cs_extract_field_names(head: str) -> list[str]:
     return names
 
 
+def _ts_node_text(node: Any, source_bytes: bytes) -> str:
+    return source_bytes[int(node.start_byte):int(node.end_byte)].decode("utf-8", errors="replace")
+
+
+def _ts_cs_child_name(node: Any, source_bytes: bytes) -> str | None:
+    getter = getattr(node, "child_by_field_name", None)
+    if callable(getter):
+        named = getter("name")
+        if named is not None:
+            txt = _ts_node_text(named, source_bytes).strip()
+            if txt:
+                return txt
+    for ch in getattr(node, "children", ()) or ():
+        ctype = str(getattr(ch, "type", ""))
+        if ctype in ("identifier", "qualified_name", "generic_name"):
+            txt = _ts_node_text(ch, source_bytes).strip()
+            if txt:
+                return txt
+    return None
+
+
+def _extract_csharp_outline_tree_sitter(
+    text: str,
+    path: str,
+    *,
+    include_fields: bool = True,
+) -> dict[str, Any] | None:
+    parser = _get_ts_csharp_parser()
+    if parser is None:
+        return None
+    orig_lines = text.splitlines()
+    total_lines = len(orig_lines)
+    source_bytes = text.encode("utf-8")
+    try:
+        tree = parser.parse(source_bytes)
+    except Exception:
+        return None
+    root = getattr(tree, "root_node", None)
+    if root is None:
+        return None
+
+    symbols: list[dict[str, Any]] = []
+
+    def build_signature(attr_ln: int, decl_ln: int, raw_end_ln: int) -> str:
+        has_serialize = False
+        if attr_ln < decl_ln:
+            for al in range(attr_ln, decl_ln):
+                al_txt = orig_lines[al - 1].strip() if 1 <= al <= total_lines else ""
+                if "SerializeField" in al_txt:
+                    has_serialize = True
+                    break
+        span_end = min(raw_end_ln, decl_ln + 2, total_lines)
+        decl_lines = []
+        for ln in range(decl_ln, span_end + 1):
+            t = orig_lines[ln - 1].strip()
+            cm = t.find("//")
+            if cm > 0 and '"' not in t[:cm]:
+                t = t[:cm].rstrip()
+            if t:
+                decl_lines.append(t)
+            if any(tok in t for tok in ("{", ";", "=>")):
+                break
+        joined = " ".join(decl_lines)
+        joined = re.sub(r"\s*\{\s*$", "", joined)
+        joined = re.sub(r"\s*;\s*$", "", joined)
+        if has_serialize and "[SerializeField]" not in joined:
+            joined = f"[SerializeField] {joined}"
+        return _compact_whitespace(joined)
+
+    def decl_lines_span(node: Any) -> tuple[int, int, int]:
+        children = list(getattr(node, "children", ()) or ())
+        end_ln = int(node.end_point[0]) + 1
+        attr_ln = int(node.start_point[0]) + 1
+        decl_ln = attr_ln
+        for ch in children:
+            if str(getattr(ch, "type", "")) != "attribute_list":
+                decl_ln = int(ch.start_point[0]) + 1
+                break
+        return attr_ln, decl_ln, end_ln
+
+    def add_sym(
+        name: str,
+        kind: str,
+        parent_q: str | None,
+        attr_ln: int,
+        decl_ln: int,
+        end_ln: int,
+    ) -> dict[str, Any]:
+        qual = f"{parent_q}.{name}" if parent_q else name
+        sym: dict[str, Any] = {
+            "name": name,
+            "qualified": qual,
+            "kind": kind,
+            "line": decl_ln,
+            "end_line": end_ln,
+            "signature": build_signature(attr_ln, decl_ln, end_ln),
+        }
+        if parent_q:
+            sym["parent"] = parent_q
+        if attr_ln < decl_ln:
+            sym["attr_line"] = attr_ln
+        symbols.append(sym)
+        return sym
+
+    def extract_var_names(decl_node: Any) -> list[str]:
+        names: list[str] = []
+        for ch in getattr(decl_node, "children", ()) or ():
+            ctype = str(getattr(ch, "type", ""))
+            if ctype == "variable_declaration":
+                for sub in getattr(ch, "children", ()) or ():
+                    if str(getattr(sub, "type", "")) == "variable_declarator":
+                        vname = _ts_cs_child_name(sub, source_bytes)
+                        if vname:
+                            names.append(vname)
+            elif ctype == "variable_declarator":
+                vname = _ts_cs_child_name(ch, source_bytes)
+                if vname:
+                    names.append(vname)
+        return names
+
+    def walk_container(container: Any, parent_q: str | None) -> None:
+        active_parent = parent_q
+        for child in getattr(container, "children", ()) or ():
+            ctype = str(getattr(child, "type", ""))
+            if ctype in _TS_CS_PREPROC_CONTAINERS or ctype == "declaration_list":
+                walk_container(child, active_parent)
+                continue
+
+            if ctype == "namespace_declaration":
+                ns_name = _ts_cs_child_name(child, source_bytes)
+                if not ns_name:
+                    continue
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                ns_sym = add_sym(ns_name, "namespace", active_parent, attr_ln, decl_ln, end_ln)
+                body_getter = getattr(child, "child_by_field_name", None)
+                body = body_getter("body") if callable(body_getter) else None
+                if body is None:
+                    for sub in getattr(child, "children", ()) or ():
+                        if str(getattr(sub, "type", "")) == "declaration_list":
+                            body = sub
+                            break
+                if body is not None:
+                    walk_container(body, ns_sym["qualified"])
+                continue
+
+            if ctype == "file_scoped_namespace_declaration":
+                ns_name = _ts_cs_child_name(child, source_bytes)
+                if not ns_name:
+                    continue
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                ns_sym = add_sym(ns_name, "namespace", active_parent, attr_ln, decl_ln, max(end_ln, total_lines))
+                active_parent = ns_sym["qualified"]
+                # Some grammar versions nest file-scoped declarations inside this node
+                walk_container(child, active_parent)
+                continue
+
+            if ctype in _TS_CS_TYPE_KINDS:
+                tname = _ts_cs_child_name(child, source_bytes)
+                if not tname:
+                    continue
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                tsym = add_sym(tname, _TS_CS_TYPE_KINDS[ctype], active_parent, attr_ln, decl_ln, end_ln)
+                body_getter = getattr(child, "child_by_field_name", None)
+                body = body_getter("body") if callable(body_getter) else None
+                if body is None:
+                    for sub in getattr(child, "children", ()) or ():
+                        if str(getattr(sub, "type", "")) == "declaration_list":
+                            body = sub
+                            break
+                if body is not None:
+                    walk_container(body, tsym["qualified"])
+                continue
+
+            if ctype == "method_declaration":
+                mname = _ts_cs_child_name(child, source_bytes)
+                if mname:
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(mname, "method", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "constructor_declaration":
+                cname = _ts_cs_child_name(child, source_bytes)
+                if cname:
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(cname, "constructor", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "destructor_declaration":
+                dname = _ts_cs_child_name(child, source_bytes)
+                if dname:
+                    if not dname.startswith("~"):
+                        dname = f"~{dname}"
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(dname, "destructor", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype in ("operator_declaration", "conversion_operator_declaration"):
+                op_getter = getattr(child, "child_by_field_name", None)
+                op_node = op_getter("operator") if callable(op_getter) else None
+                op_txt = _ts_node_text(op_node, source_bytes).strip() if op_node is not None else "operator"
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                add_sym(f"operator {op_txt}", "operator", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "delegate_declaration":
+                dname = _ts_cs_child_name(child, source_bytes)
+                if dname:
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(dname, "delegate", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "property_declaration":
+                pname = _ts_cs_child_name(child, source_bytes)
+                if pname:
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(pname, "property", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "indexer_declaration":
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                add_sym("this[]", "indexer", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "event_declaration":
+                ename = _ts_cs_child_name(child, source_bytes)
+                if ename:
+                    attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                    add_sym(ename, "event", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "event_field_declaration":
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                for ename in extract_var_names(child):
+                    add_sym(ename, "event", active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+            if ctype == "field_declaration":
+                if not include_fields:
+                    continue
+                is_const = any(
+                    str(getattr(sub, "type", "")) == "modifier"
+                    and _ts_node_text(sub, source_bytes).strip() == "const"
+                    for sub in getattr(child, "children", ()) or ()
+                )
+                fkind = "constant" if is_const else "field"
+                attr_ln, decl_ln, end_ln = decl_lines_span(child)
+                for fname in extract_var_names(child):
+                    add_sym(fname, fkind, active_parent, attr_ln, decl_ln, end_ln)
+                continue
+
+    walk_container(root, None)
+
+    has_err = bool(getattr(root, "has_error", False))
+    if has_err and not symbols and text.strip():
+        return None
+
+    out: dict[str, Any] = {
+        "path": path,
+        "language": "csharp",
+        "parser": "tree-sitter",
+        "total_lines": total_lines,
+        "symbols": symbols,
+    }
+    if has_err:
+        ts_errs = _collect_ts_syntax_errors(root, source_bytes, orig_lines, max_errors=1)
+        if ts_errs:
+            out["syntax_error"] = f"line {ts_errs[0]['line']}: {ts_errs[0]['error']}"
+    return out
+
+
+def _extract_csharp_outline_rust(
+    text: str,
+    path: str,
+    *,
+    include_fields: bool = True,
+) -> dict[str, Any] | None:
+    mod = _get_rust_csharp_ast()
+    if mod is None:
+        return None
+    try:
+        res = mod.extract_csharp_outline(text, path, include_fields=include_fields)
+    except Exception:
+        return None
+    return dict(res) if isinstance(res, dict) else None
+
+
 def extract_csharp_outline(text: str, path: str, *, include_fields: bool = True) -> dict[str, Any]:
-    masked, lex_errors, directives = _scan_csharp_lex(text)
+    rust_out = _extract_csharp_outline_rust(text, path, include_fields=include_fields)
+    if rust_out is not None:
+        return rust_out
+    ts_out = _extract_csharp_outline_tree_sitter(text, path, include_fields=include_fields)
+    if ts_out is not None:
+        return ts_out
+    return _extract_csharp_outline_heuristic(text, path, include_fields=include_fields)
+
+
+def _extract_csharp_outline_heuristic(text: str, path: str, *, include_fields: bool = True) -> dict[str, Any]:
+    masked, lex_errors, directives = scan_csharp_lex(text)
     orig_lines = text.splitlines()
     total_lines = len(orig_lines)
     n = len(masked)
@@ -1240,6 +1934,7 @@ def extract_csharp_outline(text: str, path: str, *, include_fields: bool = True)
     out: dict[str, Any] = {
         "path": path,
         "language": "csharp",
+        "parser": "heuristic",
         "total_lines": total_lines,
         "symbols": symbols,
     }
@@ -2426,28 +3121,37 @@ def extract_outline(
 ) -> dict[str, Any]:
     lang = detect_language(path)
     if lang == "python":
-        return extract_python_outline(
+        out = extract_python_outline(
             text, path, include_fields=include_fields, include_nested=include_nested
         )
-    if lang == "csharp":
-        return extract_csharp_outline(text, path, include_fields=include_fields)
-    if lang == "lua":
-        return extract_lua_outline(
+    elif lang == "csharp":
+        out = extract_csharp_outline(text, path, include_fields=include_fields)
+    elif lang == "lua":
+        out = extract_lua_outline(
             text, path, include_fields=include_fields, include_nested=include_nested
         )
-    if lang in ("javascript", "typescript"):
-        return extract_js_outline(
+    elif lang in ("javascript", "typescript"):
+        out = extract_js_outline(
             text, path, include_fields=include_fields, include_nested=include_nested
         )
-    if lang == "json":
-        return extract_json_outline(text, path, include_fields=include_fields)
-    raise ValueError(
-        f"file_outline supports Python, C#, Lua, JS/TS, and JSON files; got '{path}'."
-    )
+    elif lang == "json":
+        out = extract_json_outline(text, path, include_fields=include_fields)
+    else:
+        raise ValueError(
+            f"file_outline supports Python, C#, Lua, JS/TS, and JSON files; got '{path}'."
+        )
+    syms = out.get("symbols")
+    if isinstance(syms, list):
+        for sym in syms:
+            if isinstance(sym, dict) and "line" in sym and "start_line" not in sym:
+                sym["start_line"] = sym["line"]
+    return out
 
 
-def resolve_symbol(symbols: list[dict[str, Any]], name: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Resolve a symbol by qualified or short name."""
+def resolve_symbol(
+    symbols: list[dict[str, Any]], name: str, *, at_line: int | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Resolve a symbol by qualified or short name, optionally at its exact declaration line."""
     target = (name or "").strip()
     if not target:
         raise LookupError("Specify a non-empty symbol name.")
@@ -2481,6 +3185,20 @@ def resolve_symbol(symbols: list[dict[str, Any]], name: str) -> tuple[dict[str, 
             hint = ", ".join(close)
             raise LookupError(f"Symbol '{target}' not found. Closest matches: {hint}.")
         raise LookupError(f"Symbol '{target}' not found ({len(symbols)} symbols in file).")
+
+    if at_line is not None:
+        at_declaration = [s for s in matches if s.get("line") == at_line]
+        if not at_declaration:
+            raise LookupError(f"No declaration for '{target}' starts at line {at_line}. Use file_outline.")
+        if len(at_declaration) != 1:
+            raise LookupError(
+                f"More than one declaration for '{target}' starts at line {at_line}. "
+                "Use the qualified name or read_file for declarations sharing a line."
+            )
+        selected = at_declaration[0]
+        qualified = selected.get("qualified") or selected.get("name")
+        return selected, [s for s in matches if s is not selected and
+                          (s.get("qualified") or s.get("name")) == qualified]
 
     unique_quals = list(dict.fromkeys(str(s.get("qualified") or s.get("name") or "") for s in matches))
     if len(unique_quals) > 1:
